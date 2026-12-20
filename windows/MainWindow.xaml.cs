@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Media.Effects;
 using System.Windows.Threading;
 using Drop.Shared;
 
@@ -19,28 +20,121 @@ namespace Drop
         public MainWindow()
         {
             InitializeComponent();
-            SetupUI();
+            SetupDarkStarUI();
             InitializeTransferService();
         }
 
-        private void SetupUI()
+        private void SetupDarkStarUI()
         {
+            // Dark star theme colors
+            var darkBackground = new SolidColorBrush(Color.FromRgb(27, 39, 53));
+            
+            // Create main container with dark background
+            var mainGrid = new System.Windows.Controls.Grid
+            {
+                Background = darkBackground
+            };
+
+            // Create star field background
+            var starField = CreateStarField();
+            System.Windows.Controls.Grid.SetRow(starField, 0);
+            mainGrid.Children.Add(starField);
+
+            // Create central content
+            var contentGrid = new System.Windows.Controls.Grid
+            {
+                VerticalAlignment = VerticalAlignment.Center,
+                HorizontalAlignment = HorizontalAlignment.Center
+            };
+            System.Windows.Controls.Grid.SetRow(contentGrid, 1);
+
+            // Create the Drop button with dark star styling
             dropButton = new System.Windows.Controls.Button
             {
                 Content = "Drop",
-                FontSize = 32,
+                FontSize = 36,
                 FontWeight = FontWeights.Bold,
-                Width = 200,
-                Height = 200,
-                Background = new SolidColorBrush(Colors.Indigo),
+                Width = 220,
+                Height = 220,
+                Background = new SolidColorBrush(Color.FromRgb(79, 70, 229)),
                 Foreground = new SolidColorBrush(Colors.White),
                 BorderThickness = new Thickness(0),
                 HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center
+                VerticalAlignment = VerticalAlignment.Center,
+                Effect = new DropShadowEffect
+                {
+                    Color = Color.FromRgb(124, 58, 237),
+                    BlurRadius = 40,
+                    ShadowDepth = 0,
+                    Opacity = 0.6
+                }
+            };
+
+            // Add hover effect
+            dropButton.MouseEnter += (s, e) =>
+            {
+                dropButton.Background = new SolidColorBrush(Color.FromRgb(99, 102, 241));
+                dropButton.Effect = new DropShadowEffect
+                {
+                    Color = Color.FromRgb(124, 58, 237),
+                    BlurRadius = 60,
+                    ShadowDepth = 0,
+                    Opacity = 0.8
+                };
+            };
+
+            dropButton.MouseLeave += (s, e) =>
+            {
+                dropButton.Background = new SolidColorBrush(Color.FromRgb(79, 70, 229));
+                dropButton.Effect = new DropShadowEffect
+                {
+                    Color = Color.FromRgb(124, 58, 237),
+                    BlurRadius = 40,
+                    ShadowDepth = 0,
+                    Opacity = 0.6
+                };
             };
 
             dropButton.Click += DropButton_Click;
-            Content = dropButton;
+            contentGrid.Children.Add(dropButton);
+            mainGrid.Children.Add(contentGrid);
+
+            Content = mainGrid;
+        }
+
+        private System.Windows.Controls.Canvas CreateStarField()
+        {
+            var starField = new System.Windows.Controls.Canvas
+            {
+                Width = 800,
+                Height = 600
+            };
+
+            var random = new Random();
+            var starColors = new[]
+            {
+                Color.FromRgb(255, 255, 255),
+                Color.FromRgb(226, 232, 240),
+                Color.FromRgb(203, 213, 225)
+            };
+
+            // Create 100 stars with varying sizes and positions
+            for (int i = 0; i < 100; i++)
+            {
+                var star = new System.Windows.Shapes.Ellipse
+                {
+                    Width = random.Next(1, 4),
+                    Height = random.Next(1, 4),
+                    Fill = new SolidColorBrush(starColors[random.Next(starColors.Length)]),
+                    Opacity = random.NextDouble() * 0.8 + 0.2
+                };
+
+                System.Windows.Controls.Canvas.SetLeft(star, random.Next(0, 800));
+                System.Windows.Controls.Canvas.SetTop(star, random.Next(0, 600));
+                starField.Children.Add(star);
+            }
+
+            return starField;
         }
 
         private void InitializeTransferService()
@@ -59,7 +153,10 @@ namespace Drop
             if (dropButton != null)
             {
                 dropButton.Background = new SolidColorBrush(
-                    isTransferring ? Colors.Blue : Colors.Indigo);
+                    isTransferring ? 
+                    Color.FromRgb(59, 130, 246) : 
+                    Color.FromRgb(79, 70, 229)
+                );
             }
 
             if (isTransferring)

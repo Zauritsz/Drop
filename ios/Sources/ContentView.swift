@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ContentView: View {
+    @StateObject private var transferService = FileTransferService()
     @State private var isTransferring = false
     @State private var selectedFile: URL?
     
@@ -33,6 +34,12 @@ struct ContentView: View {
             Spacer()
         }
         .padding()
+        .onAppear {
+            transferService.start()
+        }
+        .onDisappear {
+            transferService.stop()
+        }
     }
     
     private func handleDropAction() {
@@ -53,8 +60,15 @@ struct ContentView: View {
             return
         }
         
-        // TODO: Implement actual file transfer logic
-        print("Starting transfer for: \(file.lastPathComponent)")
+        // Announce ourselves so nearby devices can discover us
+        transferService.announce(deviceName: UIDevice.current.name)
+        
+        // If we have discovered devices, send to the first one
+        if let target = transferService.discoveredDevices.first {
+            transferService.sendFile(file, to: target)
+        } else {
+            print("No devices discovered yet. Make sure other devices are on the same network.")
+        }
     }
     
     private func stopFileTransfer() {

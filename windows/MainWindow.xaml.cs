@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -13,6 +14,7 @@ namespace Drop
         private bool isTransferring = false;
         private FileTransferService? transferService;
         private System.Windows.Controls.Button? dropButton;
+        private readonly List<Device> discoveredDevices = new();
 
         public MainWindow()
         {
@@ -85,12 +87,21 @@ namespace Drop
                 return;
             }
 
-            // Prototype: announce ourselves so nearby devices can discover us
+            // Announce ourselves so nearby devices can discover us
             _ = transferService?.AnnounceAsync(Environment.MachineName);
 
-            MessageBox.Show($"Ready to send: {newest.Name}\n\n" +
-                "Full peer-to-peer transfer UI coming in the next iteration.",
-                "Drop");
+            // If we have discovered devices, send to the first one
+            if (discoveredDevices.Count > 0)
+            {
+                var target = discoveredDevices[0];
+                _ = transferService!.SendFileAsync(newest.FullName, target);
+            }
+            else
+            {
+                MessageBox.Show($"Ready to send: {newest.Name}\n\n" +
+                    "No devices discovered yet. Make sure other devices are on the same network.",
+                    "Drop");
+            }
         }
 
         private void StopFileTransfer()
@@ -102,7 +113,11 @@ namespace Drop
         {
             Dispatcher.Invoke(() =>
             {
-                Console.WriteLine($"Device found: {device.Name} ({device.IpAddress})");
+                if (!discoveredDevices.Any(d => d.IpAddress == device.IpAddress))
+                {
+                    discoveredDevices.Add(device);
+                    Console.WriteLine($"Device found: {device.Name} ({device.IpAddress})");
+                }
             });
         }
 

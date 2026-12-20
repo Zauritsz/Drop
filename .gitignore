@@ -1,0 +1,25 @@
+# Windows
+[Bb]inaries/
+[Dd]ebug/
+[Rr]elease/
+*.suo
+*.user
+*.sln.docstates
+*.userprefs
+
+# iOS
+xcuserdata/
+*.xcuserstate
+*.xccheckout
+*.moved-aside
+DerivedData/
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# Shared
+node_modules/
+*.log
+.DS_Store
+Thumbs.db

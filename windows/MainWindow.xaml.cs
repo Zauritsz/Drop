@@ -4,9 +4,9 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
-using AirdropClone.Shared;
+using Drop.Shared;
 
-namespace AirdropClone
+namespace Drop
 {
     public partial class MainWindow : Window
     {
@@ -81,7 +81,7 @@ namespace AirdropClone
 
             if (newest == null)
             {
-                MessageBox.Show("No files found to transfer.", "AirDrop Clone");
+                MessageBox.Show("No files found to transfer.", "Drop");
                 return;
             }
 
@@ -90,7 +90,7 @@ namespace AirdropClone
 
             MessageBox.Show($"Ready to send: {newest.Name}\n\n" +
                 "Full peer-to-peer transfer UI coming in the next iteration.",
-                "AirDrop Clone");
+                "Drop");
         }
 
         private void StopFileTransfer()

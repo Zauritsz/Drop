@@ -7,7 +7,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace AirdropClone.Shared
+namespace Drop.Shared
 {
     /// <summary>
     /// Shared file transfer protocol for cross-platform device discovery and file transfer.
@@ -161,7 +161,7 @@ namespace AirdropClone.Shared
 
                     var receiveDir = Path.Combine(
                         Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                        "AirdropClone");
+                        "Drop");
                     Directory.CreateDirectory(receiveDir);
                     var filePath = Path.Combine(receiveDir, metadata.FileName);
 

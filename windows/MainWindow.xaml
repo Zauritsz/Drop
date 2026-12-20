@@ -1,7 +1,7 @@
-<Window x:Class="AirdropClone.MainWindow"
+<Window x:Class="Drop.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="AirDrop Clone" Height="400" Width="400">
+        Title="Drop" Height="400" Width="400">
     <Grid>
         <Button x:Name="DropButton" 
                 Content="Drop" 

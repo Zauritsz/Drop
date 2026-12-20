@@ -1,6 +1,6 @@
 using System.Windows;
 
-namespace AirdropClone
+namespace Drop
 {
     /// <summary>
     /// Interaction logic for App.xaml

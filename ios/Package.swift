@@ -2,26 +2,26 @@
 import PackageDescription
 
 let package = Package(
-    name: "AirdropClone",
+    name: "Drop",
     platforms: [
         .iOS(.v15)
     ],
     products: [
         .library(
-            name: "AirdropClone",
-            targets: ["AirdropClone"]
+            name: "Drop",
+            targets: ["Drop"]
         ),
     ],
     dependencies: [],
     targets: [
         .target(
-            name: "AirdropClone",
+            name: "Drop",
             dependencies: [],
             path: "Sources"
         ),
         .testTarget(
-            name: "AirdropCloneTests",
-            dependencies: ["AirdropClone"],
+            name: "DropTests",
+            dependencies: ["Drop"],
             path: "Tests"
         ),
     ]

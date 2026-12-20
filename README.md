@@ -1,21 +1,25 @@
-# AirDrop Clone - Cross-Platform File Transfer
+# Drop - Cross-Platform File Transfer
 
 A simple, cross-platform file transfer application inspired by Apple's AirDrop.
 
 ## Project Structure
 
 ```
-airdrop-clone/
+drop/
 ├── README.md
 ├── .gitignore
 ├── windows/
-│   ├── AirdropClone.csproj
+│   ├── Drop.csproj
 │   ├── MainWindow.xaml
 │   └── MainWindow.xaml.cs
 ├── ios/
-│   └── ContentView.swift
+│   ├── Package.swift
+│   └── Sources/
+│       ├── DropApp.swift
+│       └── ContentView.swift
 └── shared/
-    └── (Shared utilities and protocols)
+    └── src/
+        └── FileTransferService.cs
 ```
 
 ## Features

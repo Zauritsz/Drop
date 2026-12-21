@@ -139,6 +139,7 @@ namespace Drop
 
         private void InitializeTransferService()
         {
+            // Use Apple AirDrop service for iOS compatibility
             transferService = new FileTransferService();
             transferService.DeviceFound += TransferService_DeviceFound;
             transferService.TransferProgress += TransferService_TransferProgress;

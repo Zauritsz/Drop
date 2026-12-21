@@ -139,12 +139,22 @@ namespace Drop
 
         private void InitializeTransferService()
         {
-            // Use Apple AirDrop service for iOS compatibility
-            transferService = new FileTransferService();
-            transferService.DeviceFound += TransferService_DeviceFound;
-            transferService.TransferProgress += TransferService_TransferProgress;
+            // Use proper mDNS responder for AirDrop compatibility
+            var airDropService = new AirDropService(Environment.MachineName);
+            airDropService.DeviceDiscovered += (sender, device) =>
+            {
+                Dispatcher.Invoke(() =>
+                {
+                    if (!discoveredDevices.Any(d => d.IpAddress == device.IpAddress))
+                    {
+                        discoveredDevices.Add(device);
+                        Console.WriteLine($"Device discovered: {device.Name} ({device.IpAddress}) - Type: {device.Type}");
+                    }
+                });
+            };
 
-            _ = transferService.StartAsync();
+            // Start the AirDrop service
+            _ = airDropService.StartAsync();
         }
 
         private void DropButton_Click(object sender, RoutedEventArgs e)

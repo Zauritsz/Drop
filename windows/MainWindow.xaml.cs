@@ -139,7 +139,7 @@ namespace Drop
 
         private void InitializeTransferService()
         {
-            // Use Apple AirDrop service for iOS detection
+            // Use Apple AirDrop BLE service for iOS detection
             var appleService = new AppleAirDropService(Environment.MachineName);
             appleService.DeviceDetected += (sender, device) =>
             {

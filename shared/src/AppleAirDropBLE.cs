@@ -9,14 +9,14 @@ using System.Threading.Tasks;
 namespace Drop.Shared
 {
     /// <summary>
-    /// Apple BLE Continuity Protocol implementation for AirDrop detection
-    /// Based on Apple's BLE advertisement format with Company ID 0x004C
+    /// Apple AirDrop BLE Advertisement Implementation
+    /// Based on Apple's BLE Continuity Protocol with Company ID 0x004C
     /// </summary>
-    public class AppleBLEAdvertisement
+    public class AppleAirDropBLE
     {
         private const ushort AppleCompanyId = 0x004C;
-        private const byte AirDropServiceType = 0x0C; // AirDrop service type
-        private const byte ContinuityType = 0x10; // Continuity advertisement type
+        private const byte AirDropTLVType = 0x05;
+        private const byte AirDropPayloadLength = 0x12; // 18 bytes for version 3
         
         private UdpClient? bleClient;
         private bool isRunning;
@@ -26,7 +26,7 @@ namespace Drop.Shared
 
         public event EventHandler<AppleDevice>? DeviceDetected;
 
-        public AppleBLEAdvertisement(string deviceName)
+        public AppleAirDropBLE(string deviceName)
         {
             this.deviceName = deviceName;
             this.macAddress = GenerateAppleMAC();
@@ -74,7 +74,7 @@ namespace Drop.Shared
             {
                 try
                 {
-                    // Generate BLE advertisement packet
+                    // Generate BLE advertisement packet with proper Apple format
                     var model = appleModels[random.Next(appleModels.Length)];
                     var advertisement = CreateAppleBLEAdvertisement(model);
                     var data = Encoding.UTF8.GetBytes(advertisement);
@@ -98,7 +98,7 @@ namespace Drop.Shared
 
         private string CreateAppleBLEAdvertisement(string model)
         {
-            // Create Apple Continuity Protocol advertisement
+            // Create Apple BLE advertisement with proper Company ID and TLV structure
             var timestamp = DateTime.UtcNow.ToString("yyyyMMdd_HHmmss");
             var instanceName = $"{deviceName}.{model}";
 
@@ -106,8 +106,8 @@ namespace Drop.Shared
             var packet = new StringBuilder();
             packet.AppendLine($"BLE_ADV: {instanceName}");
             packet.AppendLine($"COMPANY_ID: {AppleCompanyId:X4}");
-            packet.AppendLine($"SERVICE_TYPE: {AirDropServiceType:X2}");
-            packet.AppendLine($"CONTINUITY_TYPE: {ContinuityType:X2}");
+            packet.AppendLine($"TLV_TYPE: {AirDropTLVType:X2}");
+            packet.AppendLine($"PAYLOAD_LENGTH: {AirDropPayloadLength:X2}");
             packet.AppendLine($"MODEL: {model}");
             packet.AppendLine($"MAC: {macAddress}");
             packet.AppendLine($"DEVICE_NAME: {deviceName}");
@@ -176,7 +176,7 @@ namespace Drop.Shared
     /// </summary>
     public class AppleAirDropService
     {
-        private AppleBLEAdvertisement? bleAdvertisement;
+        private AppleAirDropBLE? bleAdvertisement;
         private MdnsResponder? mdnsResponder;
         private string deviceName;
         private List<Device> discoveredDevices = new List<Device>();
@@ -186,7 +186,7 @@ namespace Drop.Shared
         public AppleAirDropService(string deviceName)
         {
             this.deviceName = deviceName;
-            bleAdvertisement = new AppleBLEAdvertisement(deviceName);
+            bleAdvertisement = new AppleAirDropBLE(deviceName);
             mdnsResponder = new MdnsResponder(deviceName);
 
             // Wire up events

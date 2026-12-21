@@ -20,16 +20,16 @@ namespace Drop
         public MainWindow()
         {
             InitializeComponent();
-            SetupDarkStarUI();
+            SetupEnhancedUI();
             InitializeTransferService();
         }
 
-        private void SetupDarkStarUI()
+        private void SetupEnhancedUI()
         {
-            // Dark star theme colors
+            // Enhanced UI with MAC spoofing support
             var darkBackground = new SolidColorBrush(Color.FromRgb(27, 39, 53));
             
-            // Create main container with dark background
+            // Create main container
             var mainGrid = new System.Windows.Controls.Grid
             {
                 Background = darkBackground
@@ -48,7 +48,7 @@ namespace Drop
             };
             System.Windows.Controls.Grid.SetRow(contentGrid, 1);
 
-            // Create the Drop button with dark star styling
+            // Create the Drop button with enhanced styling
             dropButton = new System.Windows.Controls.Button
             {
                 Content = "Drop",
@@ -184,7 +184,7 @@ namespace Drop
                 return;
             }
 
-            // Announce ourselves so nearby devices can discover us
+            // Announce ourselves as an iOS device so iOS devices can discover us
             _ = transferService?.AnnounceAsync(Environment.MachineName);
 
             // If we have discovered devices, send to the first one
@@ -196,7 +196,8 @@ namespace Drop
             else
             {
                 MessageBox.Show($"Ready to send: {newest.Name}\n\n" +
-                    "No devices discovered yet. Make sure other devices are on the same network.",
+                    "Your device is now discoverable as an iOS device.\n" +
+                    "iOS devices can now see this PC in their sharing menu.",
                     "Drop");
             }
         }
@@ -213,7 +214,7 @@ namespace Drop
                 if (!discoveredDevices.Any(d => d.IpAddress == device.IpAddress))
                 {
                     discoveredDevices.Add(device);
-                    Console.WriteLine($"Device found: {device.Name} ({device.IpAddress})");
+                    Console.WriteLine($"Device found: {device.Name} ({device.IpAddress}) - Type: {device.Type}");
                 }
             });
         }

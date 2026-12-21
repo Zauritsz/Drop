@@ -1,216 +1,291 @@
 import SwiftUI
+import Network
 
 struct ContentView: View {
     @StateObject private var transferService = FileTransferService()
     @State private var isTransferring = false
-    @State private var selectedFile: URL?
+    @State private var selectedFile: String?
+    @State private var showFilePicker = false
+    @State private var discoveredDevices: [Device] = []
     
     var body: some View {
-        ZStack {
-            // Dark star background
-            DarkStarBackground()
-            
-            VStack(spacing: 20) {
-                Spacer()
+        VStack(spacing: 30) {
+            // Header
+            VStack(spacing: 8) {
+                Text("Drop")
+                    .font(.system(size: 48, weight: .bold, design: .rounded))
+                    .foregroundColor(.primary)
                 
-                // Big Drop button with dark star styling
-                Button(action: {
-                    handleDropAction()
-                }) {
-                    VStack {
-                        Text("Drop")
-                            .font(.system(size: 36, weight: .bold))
-                        Text(isTransferring ? "Transferring..." : "Tap to transfer")
-                            .font(.caption)
-                            .opacity(0.8)
-                    }
-                    .foregroundColor(.white)
-                    .frame(width: 220, height: 220)
-                    .background(
-                        Circle()
-                            .fill(
-                                LinearGradient(
-                                    gradient: Gradient(colors: [
-                                        Color(red: 0.31, green: 0.27, blue: 0.9),
-                                        Color(red: 0.49, green: 0.23, blue: 0.93),
-                                        Color(red: 0.66, green: 0.33, blue: 0.97)
-                                    ]),
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                            )
-                    )
-                    .shadow(color: Color(red: 0.49, green: 0.23, blue: 0.93).opacity(0.6), radius: 20, x: 0, y: 0)
-                    .shadow(color: Color(red: 0.49, green: 0.23, blue: 0.93).opacity(0.3), radius: 40, x: 0, y: 0)
-                }
-                
-                // File picker
-                FilePicker(selectedFile: $selectedFile)
-                
-                Spacer()
+                Text("Seamless file sharing")
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
             }
-        }
-        .padding()
-        .onAppear {
-            transferService.start()
-        }
-        .onDisappear {
-            transferService.stop()
-        }
-    }
-    
-    private func handleDropAction() {
-        isTransferring.toggle()
-        
-        if isTransferring {
-            // Start file transfer
-            startFileTransfer()
-        } else {
-            // Stop file transfer
-            stopFileTransfer()
-        }
-    }
-    
-    private func startFileTransfer() {
-        guard let file = selectedFile else {
-            print("No file selected")
-            return
-        }
-        
-        // Announce ourselves so nearby devices can discover us
-        transferService.announce(deviceName: UIDevice.current.name)
-        
-        // If we have discovered devices, send to the first one
-        if let target = transferService.discoveredDevices.first {
-            transferService.sendFile(file, to: target)
-        } else {
-            print("No devices discovered yet. Make sure other devices are on the same network.")
-        }
-    }
-    
-    private func stopFileTransfer() {
-        // TODO: Implement stop transfer logic
-        print("Stopping transfer")
-    }
-}
-
-struct DarkStarBackground: View {
-    var body: some View {
-        ZStack {
-            // Dark gradient background
-            LinearGradient(
-                gradient: Gradient(colors: [
-                    Color(red: 0.11, green: 0.15, blue: 0.21),
-                    Color(red: 0.04, green: 0.04, blue: 0.06)
-                ]),
-                startPoint: .bottom,
-                endPoint: .top
-            )
             
-            // Star field
-            GeometryReader { geometry in
+            // Main Drop Button
+            Button(action: {
+                isTransferring.toggle()
+                if isTransferring {
+                    startTransfer()
+                } else {
+                    stopTransfer()
+                }
+            }) {
                 ZStack {
-                    ForEach(0..<100) { _ in
-                        Circle()
-                            .fill(Color.white)
-                            .frame(width: CGFloat.random(in: 1...3))
-                            .position(
-                                x: CGFloat.random(in: 0...geometry.size.width),
-                                y: CGFloat.random(in: 0...geometry.size.height)
+                    Circle()
+                        .fill(
+                            LinearGradient(
+                                colors: isTransferring ? 
+                                    [.blue, .cyan] : 
+                                    [.purple, .indigo],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
                             )
-                            .opacity(Double.random(in: 0.3...1.0))
+                        )
+                        .frame(width: 200, height: 200)
+                        .shadow(color: isTransferring ? .blue : .purple, radius: 20, x: 0, y: 10)
+                    
+                    VStack(spacing: 8) {
+                        Image(systemName: isTransferring ? "arrow.up.circle.fill" : "arrow.down.circle.fill")
+                            .font(.system(size: 40))
+                            .foregroundColor(.white)
+                        
+                        Text(isTransferring ? "Sending..." : "Drop")
+                            .font(.title2)
+                            .fontWeight(.semibold)
+                            .foregroundColor(.white)
                     }
                 }
             }
-        }
-        .ignoresSafeArea()
-    }
-}
-
-struct FilePicker: View {
-    @Binding var selectedFile: URL?
-    
-    var body: some View {
-        VStack {
-            Text("Selected file:")
-                .font(.headline)
-                .foregroundColor(.white)
+            .buttonStyle(PlainButtonStyle())
+            .scaleEffect(isTransferring ? 1.1 : 1.0)
+            .animation(.easeInOut(duration: 0.3), value: isTransferring)
             
-            Text(selectedFile?.lastPathComponent ?? "No file selected")
-                .font(.body)
-                .foregroundColor(.gray)
-            
-            Button("Choose File") {
-                // TODO: Implement file picker
-                print("File picker would open here")
+            // Discovered Devices
+            if !discoveredDevices.isEmpty {
+                VStack(spacing: 12) {
+                    Text("Available Devices")
+                        .font(.headline)
+                        .foregroundColor(.primary)
+                    
+                    LazyVStack(spacing: 8) {
+                        ForEach(discoveredDevices, id: \.Id) { device in
+                            DeviceRow(device: device)
+                        }
+                    }
+                }
+                .padding()
+                .background(
+                    RoundedRectangle(cornerRadius: 16)
+                        .fill(.ultraThinMaterial)
+                        .shadow(color: .black.opacity(0.1), radius: 10, x: 0, y: 5)
+                )
             }
-            .padding(.vertical, 8)
-            .background(Color.white.opacity(0.1))
-            .foregroundColor(.white)
-            .cornerRadius(8)
+            
+            // File Picker
+            if showFilePicker {
+                FilePickerView(selectedFile: $selectedFile, isPresented: $showFilePicker)
+            }
         }
-    }
-}
-
-struct ContentView_Previews: PreviewProvider {
-    static var previews: some View {
-        ContentView()
-    }
-}
         .padding()
-    }
-    
-    private func handleDropAction() {
-        isTransferring.toggle()
-        
-        if isTransferring {
-            // Start file transfer
-            startFileTransfer()
-        } else {
-            // Stop file transfer
-            stopFileTransfer()
+        .background(
+            LinearGradient(
+                colors: [Color(.systemBackground), Color(.secondarySystemBackground)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .ignoresSafeArea()
+        )
+        .onAppear {
+            setupTransferService()
         }
     }
     
-    private func startFileTransfer() {
-        guard let file = selectedFile else {
-            print("No file selected")
-            return
+    private func setupTransferService() {
+        transferService.deviceFound = { device in
+            DispatchQueue.main.async {
+                if !discoveredDevices.contains(where: { $0.Id == device.Id }) {
+                    discoveredDevices.append(device)
+                }
+            }
         }
         
-        // TODO: Implement actual file transfer logic
-        print("Starting transfer for: \(file.lastPathComponent)")
+        transferService.transferProgress = { progress in
+            DispatchQueue.main.async {
+                // Update UI with transfer progress
+                print("Transfer progress: \(progress.fileName) - \(progress.status)")
+            }
+        }
+        
+        Task {
+            await transferService.start()
+        }
     }
     
-    private func stopFileTransfer() {
-        // TODO: Implement stop transfer logic
-        print("Stopping transfer")
+    private func startTransfer() {
+        showFilePicker = true
+    }
+    
+    private func stopTransfer() {
+        showFilePicker = false
+        selectedFile = nil
     }
 }
 
-struct FilePicker: View {
-    @Binding var selectedFile: URL?
+struct DeviceRow: View {
+    let device: Device
     
     var body: some View {
-        VStack {
-            Text("Selected file:")
-                .font(.headline)
-            
-            Text(selectedFile?.lastPathComponent ?? "No file selected")
-                .font(.body)
-                .foregroundColor(.secondary)
-            
-            Button("Choose File") {
-                // TODO: Implement file picker
-                print("File picker would open here")
+        HStack {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(device.name)
+                    .font(.headline)
+                    .foregroundColor(.primary)
+                
+                Text(device.ipAddress)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
             }
-            .padding(.vertical, 8)
+            
+            Spacer()
+            
+            Image(systemName: deviceIcon(for: device.type))
+                .font(.title2)
+                .foregroundColor(.blue)
+        }
+        .padding()
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(.thinMaterial)
+        )
+    }
+    
+    private func deviceIcon(for type: Device.DeviceType) -> String {
+        switch type {
+        case .iOS:
+            return "iphone"
+        case .macOS:
+            return "laptopcomputer"
+        case .windows:
+            return "desktopcomputer"
+        case .android:
+            return "ipad"
+        default:
+            return "device.fill"
         }
     }
 }
 
-struct ContentView_Previews: PreviewProvider {
-    static var previews: some View {
-        ContentView()
+struct FilePickerView: View {
+    @Binding var selectedFile: String?
+    @Binding var isPresented: Bool
+    
+    var body: some View {
+        VStack(spacing: 20) {
+            Text("Choose File Type")
+                .font(.title2)
+                .fontWeight(.semibold)
+            
+            LazyVStack(spacing: 12) {
+                FileOptionButton(
+                    icon: "photo",
+                    title: "Photos & Videos",
+                    description: "Share from your camera roll"
+                ) {
+                    selectedFile = "photo"
+                    isPresented = false
+                }
+                
+                FileOptionButton(
+                    icon: "doc.text",
+                    title: "Documents",
+                    description: "PDFs, Word docs, and more"
+                ) {
+                    selectedFile = "document"
+                    isPresented = false
+                }
+                
+                FileOptionButton(
+                    icon: "person.crop.circle",
+                    title: "Contacts",
+                    description: "Share contact information"
+                ) {
+                    selectedFile = "contact"
+                    isPresented = false
+                }
+                
+                FileOptionButton(
+                    icon: "link",
+                    title: "Links",
+                    description: "Share URLs or app links"
+                ) {
+                    selectedFile = "link"
+                    isPresented = false
+                }
+                
+                FileOptionButton(
+                    icon: "folder",
+                    title: "Folders",
+                    description: "Send entire folders"
+                ) {
+                    selectedFile = "folder"
+                    isPresented = false
+                }
+            }
+            
+            Button("Cancel") {
+                isPresented = false
+            }
+            .foregroundColor(.red)
+        }
+        .padding()
+        .background(
+            RoundedRectangle(cornerRadius: 20)
+                .fill(.ultraThinMaterial)
+                .shadow(color: .black.opacity(0.2), radius: 20, x: 0, y: 10)
+        )
     }
+}
+
+struct FileOptionButton: View {
+    let icon: String
+    let title: String
+    let description: String
+    let action: () -> Void
+    
+    var body: some View {
+        Button(action: action) {
+            HStack {
+                Image(systemName: icon)
+                    .font(.title2)
+                    .foregroundColor(.blue)
+                    .frame(width: 30)
+                
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.headline)
+                        .foregroundColor(.primary)
+                    
+                    Text(description)
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+                
+                Spacer()
+                
+                Image(systemName: "chevron.right")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+            .padding()
+            .background(
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(.thinMaterial)
+            )
+        }
+        .buttonStyle(PlainButtonStyle())
+    }
+}
+
+#Preview {
+    ContentView()
 }

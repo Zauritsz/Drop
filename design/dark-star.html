@@ -3,65 +3,83 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Drop - Dark Star Theme</title>
+    <title>Drop - Premium Design</title>
     <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
+        
         * {
             margin: 0;
             padding: 0;
             box-sizing: border-box;
         }
 
+        :root {
+            --bg-primary: #000000;
+            --bg-secondary: #0a0a0a;
+            --bg-tertiary: #111111;
+            --accent-primary: #8b5cf6;
+            --accent-secondary: #a78bfa;
+            --accent-tertiary: #c4b5fd;
+            --text-primary: #ffffff;
+            --text-secondary: #a1a1aa;
+            --text-tertiary: #71717a;
+            --border: rgba(255, 255, 255, 0.1);
+            --glass: rgba(255, 255, 255, 0.05);
+        }
+
         body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-            background: radial-gradient(ellipse at bottom, #1b2735 0%, #090a0f 100%);
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: var(--bg-primary);
             min-height: 100vh;
             display: flex;
             flex-direction: column;
             align-items: center;
             justify-content: center;
-            color: #e2e8f0;
+            color: var(--text-primary);
             position: relative;
             overflow: hidden;
         }
 
-        /* Star field background */
-        .stars {
+        /* Static falling stars background */
+        .falling-stars {
             position: absolute;
             top: 0;
             left: 0;
             width: 100%;
             height: 100%;
             pointer-events: none;
+            z-index: 1;
         }
 
-        .star {
+        .falling-star {
             position: absolute;
-            background: white;
-            border-radius: 50%;
-            animation: twinkle 3s infinite;
-        }
-
-        .star.small {
-            width: 1px;
-            height: 1px;
-            opacity: 0.8;
-        }
-
-        .star.medium {
             width: 2px;
             height: 2px;
-            opacity: 0.6;
+            background: radial-gradient(circle, #ffffff 0%, #e2e8f0 50%, transparent 100%);
+            border-radius: 50%;
+            animation: gentleFall linear infinite;
+            box-shadow: 
+                0 0 6px rgba(255, 255, 255, 0.8),
+                0 0 12px rgba(255, 255, 255, 0.4);
         }
 
-        .star.large {
-            width: 3px;
-            height: 3px;
-            opacity: 0.4;
-        }
-
-        @keyframes twinkle {
-            0%, 100% { opacity: 0.3; }
-            50% { opacity: 1; }
+        @keyframes gentleFall {
+            0% {
+                transform: translateY(-100vh) translateX(0) scale(0.8);
+                opacity: 0;
+            }
+            10% {
+                opacity: 1;
+                transform: translateY(-90vh) translateX(10px) scale(1);
+            }
+            90% {
+                opacity: 1;
+                transform: translateY(10vh) translateX(90px) scale(1);
+            }
+            100% {
+                transform: translateY(20vh) translateX(100px) scale(0.8);
+                opacity: 0;
+            }
         }
 
         .container {
@@ -72,235 +90,416 @@
             z-index: 10;
         }
 
-        .hero {
-            margin-bottom: 3rem;
-        }
-
-        .hero h1 {
-            font-size: 4rem;
-            font-weight: 700;
-            margin-bottom: 1rem;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 50%, #f093fb 100%);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            background-clip: text;
-            text-shadow: 0 0 30px rgba(102, 126, 234, 0.5);
-        }
-
-        .hero p {
-            font-size: 1.25rem;
-            opacity: 0.8;
-            margin-bottom: 2rem;
-            color: #cbd5e1;
-        }
-
-        .drop-button {
-            width: 220px;
-            height: 220px;
+        /* Static lava lamp ball - no text movement */
+        .drop-ball {
+            width: 260px;
+            height: 260px;
             border-radius: 50%;
-            background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 50%, #a855f7 100%);
+            background: linear-gradient(135deg, 
+                var(--accent-primary) 0%, 
+                var(--accent-secondary) 30%, 
+                var(--accent-tertiary) 70%, 
+                var(--accent-primary) 100%);
             border: none;
             color: white;
-            font-size: 2.2rem;
-            font-weight: 700;
+            font-size: 2.6rem;
+            font-weight: 800;
             cursor: pointer;
             transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-            box-shadow: 0 0 40px rgba(124, 58, 237, 0.6),
-                        0 0 80px rgba(124, 58, 237, 0.3),
-                        inset 0 0 20px rgba(255, 255, 255, 0.1);
+            box-shadow: 
+                0 0 70px rgba(139, 92, 246, 0.6),
+                0 0 140px rgba(139, 92, 246, 0.3),
+                inset 0 0 50px rgba(255, 255, 255, 0.1),
+                0 25px 50px rgba(0, 0, 0, 0.4);
             margin: 2rem 0;
             position: relative;
             overflow: hidden;
+            animation: gentleFloat 6s ease-in-out infinite;
         }
 
-        .drop-button::before {
+        @keyframes gentleFloat {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-8px); }
+        }
+
+        .drop-ball::before {
             content: '';
             position: absolute;
             top: -50%;
             left: -50%;
             width: 200%;
             height: 200%;
-            background: radial-gradient(circle, rgba(255,255,255,0.2) 0%, transparent 70%);
+            background: radial-gradient(circle, rgba(255,255,255,0.3) 0%, transparent 70%);
             opacity: 0;
             transition: opacity 0.3s ease;
         }
 
-        .drop-button:hover {
-            transform: translateY(-8px) scale(1.08);
-            box-shadow: 0 0 60px rgba(124, 58, 237, 0.8),
-                        0 0 120px rgba(124, 58, 237, 0.4),
-                        inset 0 0 30px rgba(255, 255, 255, 0.2);
+        .drop-ball:hover {
+            transform: translateY(-12px) scale(1.05);
+            box-shadow: 
+                0 0 90px rgba(139, 92, 246, 0.8),
+                0 0 180px rgba(139, 92, 246, 0.4),
+                inset 0 0 60px rgba(255, 255, 255, 0.2),
+                0 35px 70px rgba(0, 0, 0, 0.5);
         }
 
-        .drop-button:hover::before {
+        .drop-ball:hover::before {
             opacity: 1;
         }
 
-        .drop-button:active {
-            transform: translateY(-4px) scale(1.04);
+        .drop-ball:active {
+            transform: translateY(-8px) scale(1.02);
         }
 
-        .features {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-            gap: 1.5rem;
-            margin-top: 3rem;
+        /* Premium file selection screen */
+        .file-selection {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.95);
+            backdrop-filter: blur(35px);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
         }
 
-        .feature {
-            background: rgba(30, 41, 59, 0.7);
-            padding: 1.5rem;
-            border-radius: 16px;
-            backdrop-filter: blur(20px);
-            border: 1px solid rgba(148, 163, 184, 0.2);
-            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
-            transition: all 0.3s ease;
+        .file-selection.active {
+            opacity: 1;
+            visibility: visible;
         }
 
-        .feature:hover {
-            transform: translateY(-4px);
-            border-color: rgba(124, 58, 237, 0.4);
-            box-shadow: 0 12px 40px rgba(124, 58, 237, 0.2);
+        .file-selection-content {
+            background: var(--glass);
+            border-radius: 24px;
+            padding: 3rem;
+            max-width: 500px;
+            width: 90%;
+            border: 1px solid var(--border);
+            box-shadow: 
+                0 25px 50px rgba(0, 0, 0, 0.5),
+                inset 0 1px 0 rgba(255, 255, 255, 0.1);
+            transform: translateY(30px) scale(0.95);
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
         }
 
-        .feature h3 {
-            font-size: 1.25rem;
-            margin-bottom: 0.75rem;
-            background: linear-gradient(135deg, #60a5fa 0%, #a78bfa 100%);
+        .file-selection.active .file-selection-content {
+            transform: translateY(0) scale(1);
+        }
+
+        .selection-header {
+            text-align: center;
+            margin-bottom: 2.5rem;
+        }
+
+        .selection-title {
+            font-size: 2rem;
+            font-weight: 800;
+            margin-bottom: 0.5rem;
+            background: linear-gradient(135deg, var(--text-primary) 0%, var(--accent-secondary) 100%);
             -webkit-background-clip: text;
             -webkit-text-fill-color: transparent;
             background-clip: text;
         }
 
-        .platforms {
-            display: flex;
-            justify-content: center;
+        .selection-subtitle {
+            color: var(--text-secondary);
+            font-size: 1rem;
+            font-weight: 400;
+        }
+
+        .file-options {
+            display: grid;
             gap: 1rem;
-            margin-top: 2rem;
-            flex-wrap: wrap;
         }
 
-        .platform {
-            background: rgba(30, 41, 59, 0.8);
-            padding: 0.75rem 1.5rem;
-            border-radius: 25px;
-            font-weight: 600;
-            backdrop-filter: blur(20px);
-            border: 1px solid rgba(148, 163, 184, 0.3);
-            color: #e2e8f0;
+        .file-option {
+            display: flex;
+            align-items: center;
+            padding: 1.5rem;
+            background: var(--glass);
+            border-radius: 16px;
+            cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            border: 1px solid transparent;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .file-option::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(139, 92, 246, 0.1), transparent);
+            transition: left 0.5s ease;
+        }
+
+        .file-option:hover {
+            background: rgba(139, 92, 246, 0.1);
+            border-color: var(--accent-primary);
+            transform: translateX(8px) scale(1.02);
+            box-shadow: 0 10px 30px rgba(139, 92, 246, 0.2);
+        }
+
+        .file-option:hover::before {
+            left: 100%;
+        }
+
+        .file-icon {
+            width: 50px;
+            height: 50px;
+            border-radius: 14px;
+            background: linear-gradient(135deg, var(--accent-primary) 0%, var(--accent-secondary) 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-right: 1.5rem;
+            font-size: 1.4rem;
+            box-shadow: 0 8px 20px rgba(139, 92, 246, 0.3);
+        }
+
+        .file-content {
+            flex: 1;
+        }
+
+        .file-title {
+            font-weight: 700;
+            font-size: 1.1rem;
+            margin-bottom: 0.25rem;
+            color: var(--text-primary);
+        }
+
+        .file-desc {
+            font-size: 0.9rem;
+            color: var(--text-secondary);
+            font-weight: 400;
+        }
+
+        .close-btn {
+            position: absolute;
+            top: 1.5rem;
+            right: 1.5rem;
+            background: var(--glass);
+            border: 1px solid var(--border);
+            color: var(--text-secondary);
+            font-size: 1.2rem;
+            cursor: pointer;
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
             transition: all 0.3s ease;
+            backdrop-filter: blur(10px);
         }
 
-        .platform:hover {
-            background: rgba(124, 58, 237, 0.2);
-            border-color: rgba(124, 58, 237, 0.5);
-            transform: translateY(-2px);
+        .close-btn:hover {
+            background: rgba(255, 255, 255, 0.1);
+            color: var(--text-primary);
+            transform: scale(1.1);
         }
 
-        .status {
-            margin-top: 2rem;
-            padding: 1.25rem;
-            background: rgba(30, 41, 59, 0.8);
-            border-radius: 12px;
-            font-size: 0.95rem;
-            backdrop-filter: blur(20px);
-            border: 1px solid rgba(148, 163, 184, 0.2);
-            color: #cbd5e1;
+        /* Instagram-inspired typography */
+        .brand-text {
+            font-size: 3.5rem;
+            font-weight: 900;
+            letter-spacing: -0.02em;
+            margin-bottom: 1rem;
+            background: linear-gradient(135deg, var(--text-primary) 0%, var(--accent-secondary) 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
         }
 
-        .status strong {
-            color: #60a5fa;
+        .tagline {
+            font-size: 1.2rem;
+            font-weight: 300;
+            color: var(--text-secondary);
+            margin-bottom: 3rem;
+            letter-spacing: 0.01em;
         }
 
         @media (max-width: 768px) {
-            .hero h1 {
-                font-size: 3rem;
+            .drop-ball {
+                width: 220px;
+                height: 220px;
+                font-size: 2.2rem;
             }
             
-            .drop-button {
-                width: 180px;
-                height: 180px;
-                font-size: 1.8rem;
+            .brand-text {
+                font-size: 2.5rem;
             }
             
-            .features {
-                grid-template-columns: 1fr;
+            .tagline {
+                font-size: 1rem;
+            }
+            
+            .file-selection-content {
+                padding: 2rem;
             }
         }
     </style>
 </head>
 <body>
-    <div class="stars" id="stars"></div>
+    <div class="falling-stars" id="fallingStars"></div>
     
     <div class="container">
-        <div class="hero">
-            <h1>Drop</h1>
-            <p>AirDrop for every device. One tap to transfer files between any devices on your network.</p>
-        </div>
-
-        <button class="drop-button" onclick="startTransfer()">
+        <div class="brand-text">Drop</div>
+        <div class="tagline">Seamless file sharing across all devices</div>
+        
+        <button class="drop-ball" onclick="showFileSelection()">
             Drop
         </button>
+    </div>
 
-        <div class="platforms">
-            <div class="platform">Windows</div>
-            <div class="platform">iOS</div>
-            <div class="platform">Android</div>
-            <div class="platform">macOS</div>
-            <div class="platform">Linux</div>
-        </div>
-
-        <div class="features">
-            <div class="feature">
-                <h3>🚀 One-Tap Transfer</h3>
-                <p>Simply tap the button to send your latest file to nearby devices</p>
+    <!-- File Selection Screen -->
+    <div class="file-selection" id="fileSelection">
+        <div class="file-selection-content">
+            <button class="close-btn" onclick="hideFileSelection()">×</button>
+            
+            <div class="selection-header">
+                <div class="selection-title">Choose File Type</div>
+                <div class="selection-subtitle">What would you like to share?</div>
             </div>
-            <div class="feature">
-                <h3>📡 Auto Discovery</h3>
-                <p>Devices automatically discover each other on the same network</p>
+            
+            <div class="file-options">
+                <div class="file-option" onclick="selectFile('photo')">
+                    <div class="file-icon">📷</div>
+                    <div class="file-content">
+                        <div class="file-title">Photos & Videos</div>
+                        <div class="file-desc">Share from your camera roll or gallery</div>
+                    </div>
+                </div>
+                
+                <div class="file-option" onclick="selectFile('document')">
+                    <div class="file-icon">📄</div>
+                    <div class="file-content">
+                        <div class="file-title">Documents</div>
+                        <div class="file-desc">PDFs, Word docs, spreadsheets, and more</div>
+                    </div>
+                </div>
+                
+                <div class="file-option" onclick="selectFile('contact')">
+                    <div class="file-icon">👤</div>
+                    <div class="file-content">
+                        <div class="file-title">Contacts</div>
+                        <div class="file-desc">Share contact information instantly</div>
+                    </div>
+                </div>
+                
+                <div class="file-option" onclick="selectFile('link')">
+                    <div class="file-icon">🔗</div>
+                    <div class="file-content">
+                        <div class="file-title">Links</div>
+                        <div class="file-desc">Share URLs, websites, or app links</div>
+                    </div>
+                </div>
+                
+                <div class="file-option" onclick="selectFile('folder')">
+                    <div class="file-icon">📁</div>
+                    <div class="file-content">
+                        <div class="file-title">Folders</div>
+                        <div class="file-desc">Send entire folders or directories</div>
+                    </div>
+                </div>
             </div>
-            <div class="feature">
-                <h3>🔒 Private & Secure</h3>
-                <p>Files transfer directly between devices - no cloud, no internet required</p>
-            </div>
-        </div>
-
-        <div class="status">
-            <strong>Ready to transfer:</strong> photo.jpg (2.4 MB)<br>
-            <strong>Devices discovered:</strong> 2 on network
         </div>
     </div>
 
     <script>
-        // Generate star field
-        function createStars() {
-            const starsContainer = document.getElementById('stars');
-            const starCount = 200;
+        // Create realistic falling stars with gentle animation
+        function createFallingStars() {
+            const container = document.getElementById('fallingStars');
+            const starCount = 60;
             
             for (let i = 0; i < starCount; i++) {
                 const star = document.createElement('div');
-                star.className = 'star ' + ['small', 'medium', 'large'][Math.floor(Math.random() * 3)];
-                star.style.left = Math.random() * 100 + '%';
-                star.style.top = Math.random() * 100 + '%';
-                star.style.animationDelay = Math.random() * 3 + 's';
-                starsContainer.appendChild(star);
+                star.className = 'falling-star';
+                
+                // Random properties for each star
+                const size = Math.random() * 3 + 1; // 1-4px
+                const duration = Math.random() * 3 + 4; // 4-7 seconds
+                const delay = Math.random() * 6; // 0-6 seconds delay
+                const left = Math.random() * 100; // Random horizontal position
+                const opacity = Math.random() * 0.6 + 0.4; // 0.4-1.0 opacity
+                
+                star.style.width = size + 'px';
+                star.style.height = size + 'px';
+                star.style.left = left + '%';
+                star.style.animationDuration = duration + 's';
+                star.style.animationDelay = delay + 's';
+                star.style.opacity = opacity;
+                
+                container.appendChild(star);
             }
         }
 
-        function startTransfer() {
-            const button = document.querySelector('.drop-button');
-            button.style.background = 'linear-gradient(135deg, #3b82f6 0%, #1d4ed8 50%, #1e40af 100%)';
-            button.textContent = 'Transferring...';
+        function showFileSelection() {
+            document.getElementById('fileSelection').classList.add('active');
+        }
+
+        function hideFileSelection() {
+            document.getElementById('fileSelection').classList.remove('active');
+        }
+
+        function selectFile(type) {
+            const ball = document.querySelector('.drop-ball');
+            ball.style.background = 'linear-gradient(135deg, #3b82f6 0%, #1d4ed8 50%, #1e40af 100%)';
+            ball.textContent = 'Sending...';
             
             setTimeout(() => {
-                button.style.background = 'linear-gradient(135deg, #4f46e5 0%, #7c3aed 50%, #a855f7 100%)';
-                button.textContent = 'Drop';
-                alert('File transferred successfully!');
+                ball.style.background = 'linear-gradient(135deg, var(--accent-primary) 0%, var(--accent-secondary) 30%, var(--accent-tertiary) 70%, var(--accent-primary) 100%)';
+                ball.textContent = 'Drop';
+                hideFileSelection();
+                
+                // Show success feedback
+                const feedback = document.createElement('div');
+                feedback.style.cssText = `
+                    position: fixed;
+                    top: 50%;
+                    left: 50%;
+                    transform: translate(-50%, -50%);
+                    background: var(--glass);
+                    backdrop-filter: blur(20px);
+                    padding: 1.5rem 2rem;
+                    border-radius: 16px;
+                    border: 1px solid var(--border);
+                    color: var(--text-primary);
+                    font-weight: 600;
+                    z-index: 1000;
+                    animation: fadeInOut 2s ease-in-out;
+                `;
+                feedback.textContent = `${type.charAt(0).toUpperCase() + type.slice(1)} shared successfully!`;
+                document.body.appendChild(feedback);
+                
+                setTimeout(() => {
+                    document.body.removeChild(feedback);
+                }, 2000);
             }, 2000);
         }
 
-        // Initialize stars on load
-        createStars();
+        // Add fadeInOut animation
+        const style = document.createElement('style');
+        style.textContent = `
+            @keyframes fadeInOut {
+                0%, 100% { opacity: 0; transform: translate(-50%, -50%) scale(0.8); }
+                20%, 80% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+            }
+        `;
+        document.head.appendChild(style);
+
+        // Initialize falling stars on load
+        createFallingStars();
     </script>
 </body>
 </html>

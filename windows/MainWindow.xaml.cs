@@ -139,22 +139,22 @@ namespace Drop
 
         private void InitializeTransferService()
         {
-            // Use Apple device spoofing for iOS detection
-            var appleSpoofer = new AppleDeviceSpoofer(Environment.MachineName);
-            appleSpoofer.DeviceDetected += (sender, device) =>
+            // Use Apple AirDrop service for iOS detection
+            var appleService = new AppleAirDropService(Environment.MachineName);
+            appleService.DeviceDetected += (sender, device) =>
             {
                 Dispatcher.Invoke(() =>
                 {
                     if (!discoveredDevices.Any(d => d.IpAddress == device.IpAddress))
                     {
                         discoveredDevices.Add(device);
-                        Console.WriteLine($"Apple device detected: {device.Name} ({device.IpAddress}) - Type: {device.Type}");
+                        Console.WriteLine($"Apple device detected: {device.Name} ({device.Type}) - {device.IpAddress}");
                     }
                 });
             };
 
-            // Start the Apple device spoofing service
-            _ = appleSpoofer.StartAsync();
+            // Start the Apple AirDrop service
+            _ = appleService.StartAsync();
         }
 
         private void DropButton_Click(object sender, RoutedEventArgs e)

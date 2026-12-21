@@ -20,6 +20,7 @@ namespace Drop.Shared
         private string serviceType = "_airdrop._tcp";
         private int servicePort = 7000;
         private string[] txtRecords;
+        private int mdnsPort = 5353;
 
         public event EventHandler<Device>? ServiceDiscovered;
 
@@ -41,10 +42,19 @@ namespace Drop.Shared
 
             try
             {
-                // Use standard mDNS port 5353
-                mdnsClient = new UdpClient(5353);
+                // Use dynamic port to avoid conflicts
+                mdnsClient = new UdpClient(0); // Let OS assign available port
                 mdnsClient.EnableBroadcast = true;
-                mdnsClient.JoinMulticastGroup(IPAddress.Parse("224.0.0.251"));
+                
+                // Try to join multicast group, but don't fail if it doesn't work
+                try
+                {
+                    mdnsClient.JoinMulticastGroup(IPAddress.Parse("224.0.0.251"));
+                }
+                catch
+                {
+                    // Multicast might not be available, continue without it
+                }
 
                 // Start listening for mDNS queries
                 _ = Task.Run(ListenForQueries);
@@ -106,13 +116,18 @@ namespace Drop.Shared
                     var announcement = CreateMdnsAnnouncement();
                     var data = Encoding.UTF8.GetBytes(announcement);
 
-                    // Send to multicast group
-                    await mdnsClient?.SendAsync(data, data.Length, 
-                        new IPEndPoint(IPAddress.Parse("224.0.0.251"), 5353));
-
-                    // Also send to broadcast
-                    await mdnsClient?.SendAsync(data, data.Length, 
-                        new IPEndPoint(IPAddress.Broadcast, 5353));
+                    // Send to multicast group (if available)
+                    try
+                    {
+                        await mdnsClient?.SendAsync(data, data.Length, 
+                            new IPEndPoint(IPAddress.Parse("224.0.0.251"), 5353));
+                    }
+                    catch
+                    {
+                        // Multicast might not be available, try broadcast
+                        await mdnsClient?.SendAsync(data, data.Length, 
+                            new IPEndPoint(IPAddress.Broadcast, 5353));
+                    }
 
                     await Task.Delay(5000); // Announce every 5 seconds
                 }

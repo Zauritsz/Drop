@@ -1,60 +1,65 @@
 <Window x:Class="Drop.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Drop" Width="460" Height="720" MinWidth="380" MinHeight="600"
-        FontFamily="Segoe UI" FontSize="15" Foreground="{StaticResource Ink}"
-        AllowDrop="True" DragOver="Window_DragOver" Drop="Window_Drop" WindowStartupLocation="CenterScreen">
-    <Window.Background>
-        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#1B2735"/><GradientStop Color="#090A0F" Offset="1"/></LinearGradientBrush>
-    </Window.Background>
+        Title="Drop" Width="480" Height="760" MinWidth="460" MinHeight="690" Icon="assets/drop.ico"
+        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="15" Foreground="{StaticResource Ink}" Background="#0C1024"
+        UseLayoutRounding="True" AllowDrop="True" DragOver="Window_DragOver" DragLeave="Window_DragLeave" Drop="Window_Drop" WindowStartupLocation="CenterScreen">
     <Grid>
+        <Grid.Background>
+            <RadialGradientBrush GradientOrigin="0.5,0.4" Center="0.5,0.4" RadiusX="0.95" RadiusY="0.62"><GradientStop Color="#1D2150"/><GradientStop Color="#12163A" Offset="0.5"/><GradientStop Color="#0C1024" Offset="1"/></RadialGradientBrush>
+        </Grid.Background>
         <Canvas x:Name="Stars" IsHitTestVisible="False" ClipToBounds="True"/>
 
-        <Grid Margin="28,20">
-            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <Grid Margin="24,8,24,24">
+            <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
 
-            <StackPanel Margin="0,16,0,0">
-                <Button x:Name="DropButton" Width="200" Height="200" Click="Choose_Click" FocusVisualStyle="{StaticResource RoundFocus}" AutomationProperties.Name="Choose files to send">
+            <Canvas x:Name="Stage" Width="424" Height="424" VerticalAlignment="Center">
+                <Ellipse Canvas.Left="54" Canvas.Top="54" Width="316" Height="316" Stroke="#4D8F88FF" StrokeThickness="1.5"/>
+                <Ellipse Canvas.Left="0" Canvas.Top="0" Width="424" Height="424" Stroke="#268F88FF" StrokeThickness="1"/>
+                <Ellipse Canvas.Left="-64" Canvas.Top="-64" Width="552" Height="552" Stroke="#128F88FF" StrokeThickness="1"/>
+                <Ellipse x:Name="Ripple" Canvas.Left="54" Canvas.Top="54" Width="316" Height="316" Stroke="{StaticResource Light}" StrokeThickness="1.5" Opacity="0" RenderTransformOrigin="0.5,0.5"><Ellipse.RenderTransform><ScaleTransform/></Ellipse.RenderTransform></Ellipse>
+                <Canvas x:Name="PeerList"/>
+                <Button x:Name="DropButton" Canvas.Left="132" Canvas.Top="132" Width="160" Height="160" Click="Choose_Click" Cursor="Hand" FocusVisualStyle="{StaticResource RoundFocus}" AutomationProperties.Name="Choose files to send" RenderTransformOrigin="0.5,0.5">
+                    <Button.RenderTransform><ScaleTransform/></Button.RenderTransform>
                     <Button.Template>
                         <ControlTemplate TargetType="Button">
                             <Grid>
-                                <Ellipse x:Name="e" Fill="{StaticResource Indigo}"><Ellipse.Effect><DropShadowEffect Color="#7C3AED" BlurRadius="44" ShadowDepth="0" Opacity="0.6"/></Ellipse.Effect></Ellipse>
-                                <TextBlock Text="Drop" FontSize="38" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                <Ellipse Fill="{StaticResource Water}"><Ellipse.Effect><DropShadowEffect Color="#5B50EE" BlurRadius="60" ShadowDepth="0" Opacity="0.55"/></Ellipse.Effect></Ellipse>
+                                <Ellipse Fill="{StaticResource Bounce}"/>
+                                <Ellipse x:Name="over" Fill="White" Opacity="0"/>
+                                <Ellipse Width="66" Height="30" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="26,13,0,0" Fill="{StaticResource Shine}" RenderTransformOrigin="0.5,0.5"><Ellipse.RenderTransform><RotateTransform Angle="-24"/></Ellipse.RenderTransform></Ellipse>
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             </Grid>
-                            <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="e" Property="Fill" Value="{StaticResource IndigoHover}"/></Trigger></ControlTemplate.Triggers>
+                            <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="over" Property="Opacity" Value="0.1"/></Trigger></ControlTemplate.Triggers>
                         </ControlTemplate>
                     </Button.Template>
+                    <StackPanel>
+                        <TextBlock x:Name="BallMain" Text="Drop" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="36" FontWeight="Bold" TextAlignment="Center"/>
+                        <TextBlock x:Name="BallSub" Text="Choose files" FontSize="14" TextAlignment="Center" Margin="0,-2,0,0"/>
+                    </StackPanel>
                 </Button>
-                <TextBlock x:Name="Chosen" Margin="0,24,0,0" FontSize="17" TextAlignment="Center" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="48" Text="Press the button or drag files here"/>
+                <Path x:Name="Arc" Stroke="White" StrokeThickness="5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" IsHitTestVisible="False" RenderTransformOrigin="0,0"><Path.RenderTransform><RotateTransform CenterX="212" CenterY="212"/></Path.RenderTransform></Path>
+            </Canvas>
+
+            <StackPanel Grid.Row="1" Margin="0,8,0,20" MinHeight="96">
+                <TextBlock x:Name="Status" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" TextAlignment="Center" TextTrimming="CharacterEllipsis" MaxHeight="70" AutomationProperties.LiveSetting="Polite"/>
+                <TextBlock x:Name="Hint" Foreground="{StaticResource Soft}" Margin="0,4,0,0" TextWrapping="Wrap" TextAlignment="Center" MaxHeight="44" TextTrimming="CharacterEllipsis"/>
+                <Button x:Name="ActionButton" Style="{StaticResource Quiet}" HorizontalAlignment="Center" Margin="0,4,0,0" Click="Action_Click" Visibility="Collapsed"/>
             </StackPanel>
 
-            <TextBlock Grid.Row="1" Text="Computers nearby" FontSize="18" FontWeight="SemiBold" Margin="0,28,0,8"/>
             <Grid Grid.Row="2">
-                <TextBlock x:Name="Nobody" Foreground="{StaticResource Soft}" TextWrapping="Wrap" LineHeight="22" Text="Nobody yet. Open Drop on another computer on the same network and it shows up here."/>
-                <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="PeerList"/></ScrollViewer>
+                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                <Button Click="Phone_Click" AutomationProperties.Name="Use a phone"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8EA;" FontFamily="{StaticResource Icons}" FontSize="17" VerticalAlignment="Center" Foreground="{StaticResource Light}"/><TextBlock Text="Use a phone" Margin="10,0,0,0"/></StackPanel></Button>
+                <Button Grid.Column="2" Click="Folder_Click" AutomationProperties.Name="Received files"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8B7;" FontFamily="{StaticResource Icons}" FontSize="17" VerticalAlignment="Center" Foreground="{StaticResource Light}"/><TextBlock Text="Received files" Margin="10,0,0,0"/></StackPanel></Button>
             </Grid>
-
-            <StackPanel Grid.Row="3" Margin="0,12,0,0">
-                <TextBlock x:Name="Status" TextWrapping="Wrap" Foreground="{StaticResource Soft}" Margin="0,0,0,8" MinHeight="22" AutomationProperties.LiveSetting="Polite"/>
-                <Grid x:Name="Busy" Visibility="Collapsed" Margin="0,0,0,12">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                    <ProgressBar x:Name="Bar" Height="8" Maximum="1" VerticalAlignment="Center" Background="{StaticResource Line}" Foreground="#818CF8" BorderThickness="0"/>
-                    <Button x:Name="CancelButton" Grid.Column="1" Content="Cancel" Margin="12,0,0,0" Click="Cancel_Click"/>
-                </Grid>
-                <Grid>
-                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
-                    <Button Content="Use a phone" Click="Phone_Click"/>
-                    <Button Grid.Column="2" Content="Received files" Click="Folder_Click"/>
-                </Grid>
-            </StackPanel>
         </Grid>
 
-        <Grid x:Name="Cover" Background="#CC090A0F" Visibility="Collapsed">
-            <Border x:Name="AskPanel" Background="{StaticResource Panel}" CornerRadius="14" Padding="24" Margin="28" VerticalAlignment="Center" Visibility="Collapsed">
+        <Grid x:Name="Cover" Background="#D90C1024" Visibility="Collapsed" KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.ControlTabNavigation="Cycle">
+            <Border x:Name="AskPanel" Background="{StaticResource Panel}" CornerRadius="24" Padding="28" Margin="28" MaxWidth="440" VerticalAlignment="Center" Visibility="Collapsed">
                 <StackPanel>
-                    <TextBlock x:Name="AskTitle" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                    <TextBlock x:Name="AskFiles" Foreground="{StaticResource Soft}" Margin="0,12,0,0" TextWrapping="Wrap" MaxHeight="180" TextTrimming="CharacterEllipsis"/>
-                    <TextBlock Foreground="{StaticResource Soft}" Margin="0,12,0,20" TextWrapping="Wrap" Text="Only accept files from someone you know."/>
+                    <TextBlock x:Name="AskTitle" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                    <StackPanel x:Name="AskFiles" Margin="0,18,0,0"/>
+                    <TextBlock Foreground="{StaticResource Soft}" Margin="0,16,0,24" TextWrapping="Wrap" Text="Only accept files from someone you know."/>
                     <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
                         <Button x:Name="NoButton" Content="Decline" Click="No_Click"/>
@@ -62,13 +67,21 @@
                     </Grid>
                 </StackPanel>
             </Border>
-            <Border x:Name="PhonePanel" Background="{StaticResource Panel}" CornerRadius="14" Padding="24" Margin="28" VerticalAlignment="Center" Visibility="Collapsed">
+            <Border x:Name="PhonePanel" Background="{StaticResource Panel}" CornerRadius="24" Padding="28" Margin="28" MaxWidth="440" VerticalAlignment="Center" Visibility="Collapsed">
                 <StackPanel>
-                    <TextBlock Text="Scan with your phone" FontSize="20" FontWeight="SemiBold"/>
-                    <Border Background="White" Padding="16" Margin="0,16" HorizontalAlignment="Center" CornerRadius="6"><Image x:Name="Code" Width="232" Height="232" RenderOptions.BitmapScalingMode="NearestNeighbor" AutomationProperties.Name="QR code with the link for your phone"/></Border>
+                    <TextBlock Text="Scan with your phone" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="24" FontWeight="SemiBold" TextAlignment="Center"/>
+                    <Border Background="White" Padding="18" Margin="0,20,0,14" HorizontalAlignment="Center" CornerRadius="16"><Image x:Name="Code" Width="232" Height="232" RenderOptions.BitmapScalingMode="NearestNeighbor" AutomationProperties.Name="QR code with the link for your phone"/></Border>
                     <TextBox x:Name="Link" IsReadOnly="True" TextWrapping="Wrap" Background="Transparent" BorderThickness="0" Foreground="{StaticResource Soft}" FontSize="13" TextAlignment="Center" AutomationProperties.Name="Link for your phone"/>
-                    <TextBlock x:Name="PhoneNote" Margin="0,14,0,20" TextWrapping="Wrap" LineHeight="21"/>
-                    <Button Style="{StaticResource Main}" Content="Close and switch off the link" Click="PhoneClose_Click"/>
+                    <TextBlock x:Name="PhoneNote" Margin="0,16,0,8" TextWrapping="Wrap" TextAlignment="Center" LineHeight="22"/>
+                    <TextBlock Foreground="{StaticResource Soft}" FontSize="13" Margin="0,0,0,22" TextWrapping="Wrap" TextAlignment="Center" Text="Anyone with this link can do the same until you close it."/>
+                    <Button Style="{StaticResource Main}" x:Name="PhoneCloseButton" Content="Close the link" Click="PhoneClose_Click"/>
+                </StackPanel>
+            </Border>
+            <Border x:Name="MorePanel" Background="{StaticResource Panel}" CornerRadius="24" Padding="28" Margin="28" MaxWidth="440" VerticalAlignment="Center" Visibility="Collapsed">
+                <StackPanel>
+                    <TextBlock Text="All computers" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="24" FontWeight="SemiBold" Margin="0,0,0,18"/>
+                    <ScrollViewer MaxHeight="360" VerticalScrollBarVisibility="Auto"><WrapPanel x:Name="MoreList" HorizontalAlignment="Center"/></ScrollViewer>
+                    <Button x:Name="MoreCloseButton" Content="Close" Margin="0,18,0,0" Click="MoreClose_Click"/>
                 </StackPanel>
             </Border>
         </Grid>

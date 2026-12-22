@@ -8,12 +8,14 @@
     <LangVersion>12</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
+    <ApplicationIcon>assets\drop.ico</ApplicationIcon>
     <Description>Drop</Description>
   </PropertyGroup>
 
   <ItemGroup>
     <Using Include="System.IO" />
+    <Resource Include="assets\drop.ico" />
     <Compile Include="..\shared\src\**\*.cs" LinkBase="Shared" />
   </ItemGroup>
 

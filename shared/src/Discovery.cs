@@ -45,7 +45,10 @@ public class Discovery(string name, int tcpPort) : IDisposable
     {
         var msg = JsonSerializer.SerializeToUtf8Bytes(new Beacon("drop", 2, Id, name, tcpPort, bye));
         foreach (var (_, broadcast) in Net.Lans())
-            try { udp?.Send(msg, msg.Length, new IPEndPoint(broadcast, Port)); } catch (Exception e) when (e is SocketException or ObjectDisposedException) { }
+            To(broadcast);
+        // Also straight to everyone we know: an iPhone can't hear a shout to the whole network without a permission from Apple.
+        foreach (var p in Peers) To(p.Address);
+        void To(IPAddress a) { try { udp?.Send(msg, msg.Length, new IPEndPoint(a, Port)); } catch (Exception e) when (e is SocketException or ObjectDisposedException) { } }
     }
 
     async Task Hear()

@@ -7,6 +7,14 @@ using System.Text;
 using Drop.Shared;
 
 Net.LocalOnly = true;
+if (args is ["peer", var into, var gift, var called])   // a stand-in computer for the iPhone tests: accepts everything and sends one file back
+{
+    using var box = new Transfer { Inbox = new Inbox(into), Ask = (o, _) => { Console.WriteLine($"{o.From} sends {o.Files.Count}"); return Task.FromResult(true); } }; box.Start(0);
+    using var here = new Discovery(called, box.Port) { Every = TimeSpan.FromMilliseconds(500) }; here.Start();
+    while (here.Peers.Count == 0) await Task.Delay(100);
+    if (File.Exists(gift)) try { await Transfer.Send(here.Peers[0], called, [gift], null, default); Console.WriteLine("sent"); } catch (InvalidOperationException e) { Console.WriteLine(e.Message); }
+    await Task.Delay(-1);
+}
 var root = Directory.CreateTempSubdirectory("drop-tests-").FullName; int bad = 0, n = 0;
 void Is(bool ok, string what) { if (!ok) throw new Exception(what); }
 string Dir() => Directory.CreateDirectory(Path.Combine(root, "d" + n++)).FullName;

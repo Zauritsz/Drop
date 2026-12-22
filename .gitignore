@@ -33,3 +33,9 @@ Thumbs.db
 bin/
 obj/
 publish/
+
+# xtool and Swift
+.build/
+ios/xtool/
+ios/.bsp/
+peer/

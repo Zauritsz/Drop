@@ -1,0 +1,51 @@
+name: iPhone app
+on:
+  push:
+    paths: [ios/**, shared/**, tests/**, .github/workflows/iphone.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 40
+    env:
+      DOTNET_ROLL_FORWARD: Major
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the computer side
+        run: dotnet build tests -o peer && sudo ifconfig lo0 alias 127.0.0.2
+      - name: Test the phone's network code against it
+        run: DROP_PEER="$PWD/peer/Drop.Tests.dll" swift test --package-path ios
+      - name: Get xtool
+        run: |
+          curl -fsSL https://github.com/xtool-org/xtool/releases/download/1.26.0/xtool.app.zip -o xtool.zip
+          echo "19f1a14f029c3df798c9b203779c67cfb87eafe6191ad89fa8d8f2155da28329  xtool.zip" | shasum -a 256 -c
+          ditto -xk xtool.zip "$RUNNER_TEMP/xtool" && find "$RUNNER_TEMP/xtool" -maxdepth 5 -name xtool -type f
+      - name: Build the app with xtool
+        working-directory: ios
+        run: |
+          X=$(find "$RUNNER_TEMP/xtool" -path '*MacOS*' -type f -perm +111 | head -1)
+          "$X" dev build --configuration release --ipa
+          mkdir -p "$RUNNER_TEMP/out" && cp xtool/*.ipa "$RUNNER_TEMP/out/"
+          "$X" dev build --triple arm64-apple-ios-simulator && ls -la xtool
+      - name: Run it on a pretend iPhone
+        run: |
+          xcrun simctl list devices available | grep iPhone | head -20
+          ID=$(xcrun simctl list devices available | grep -m1 -oE 'iPhone [^(]*\([0-9A-F-]{36}' | grep -oE '[0-9A-F-]{36}$')
+          xcrun simctl boot "$ID" && xcrun simctl bootstatus "$ID" -b >/dev/null
+          xcrun simctl install "$ID" ios/xtool/Drop.app
+          APP=io.github.zauritsz.drop; OUT="$RUNNER_TEMP/out"; mkdir -p pc; head -c 4000000 /dev/urandom > "Holiday photo.jpg"
+          shot() { xcrun simctl io "$ID" screenshot "$OUT/$1.png"; }
+          xcrun simctl launch "$ID" $APP; sleep 12; shot 1-alone; xcrun simctl terminate "$ID" $APP
+          dotnet peer/Drop.Tests.dll peer pc none Laptop & sleep 3
+          SIMCTL_CHILD_DROP_TEST=1 xcrun simctl launch "$ID" $APP; sleep 12; shot 2-found; kill %1
+          dotnet peer/Drop.Tests.dll peer pc "Holiday photo.jpg" Laptop & sleep 12; shot 3-asks; kill %2; xcrun simctl terminate "$ID" $APP; sleep 2
+          SIMCTL_CHILD_DROP_TEST=accept xcrun simctl launch "$ID" $APP; sleep 3
+          dotnet peer/Drop.Tests.dll peer pc "Holiday photo.jpg" Laptop & sleep 12; shot 4-received; kill %3
+          cmp "Holiday photo.jpg" "$(xcrun simctl get_app_container "$ID" $APP data)/Documents/Holiday photo.jpg" && echo "THE FILE ARRIVED IN THE APP UNCHANGED"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Drop-iPhone
+          path: ${{ runner.temp }}/out

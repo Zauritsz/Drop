@@ -1,0 +1,5 @@
+version: 1
+bundleID: io.github.zauritsz.drop
+product: Drop
+infoPath: Info.plist
+iconPath: Resources/AppIcon.png

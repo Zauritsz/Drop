@@ -48,3 +48,7 @@ The tests stay on your own computer. To try two windows side by side, set `DROP_
 - The phone page is tested with a desktop browser, not yet with a real phone.
 
 How it works inside: [ARCHITECTURE.md](ARCHITECTURE.md)
+
+## License
+
+[MIT](LICENSE): free to use, change and share.

@@ -7,6 +7,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
+using System.Security.Cryptography;
 
 namespace Drop.Shared
 {
@@ -46,15 +47,39 @@ namespace Drop.Shared
         public TransferStatus Status { get; set; } = TransferStatus.Pending;
     }
 
+    public class FileMetadata
+    {
+        public string FileName { get; set; } = "";
+        public long FileSize { get; set; }
+        public string FileType { get; set; } = "";
+        public DateTime Timestamp { get; set; }
+        public string DeviceName { get; set; } = "";
+        public string Checksum { get; set; } = "";
+    }
+
     public class FileTransferService
     {
         private UdpClient? udpClient;
+        private TcpListener? tcpListener;
         private bool isRunning;
+        private readonly string receiveDirectory;
 
         public event EventHandler<Device>? DeviceFound;
         public event EventHandler<TransferProgress>? TransferProgress;
+        public event EventHandler<FileMetadata>? FileReceived;
 
         public List<Device> DiscoveredDevices { get; } = new();
+
+        public FileTransferService(string? receiveDir = null)
+        {
+            receiveDirectory = receiveDir ?? Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+                "Drop"
+            );
+            
+            // Ensure receive directory exists
+            Directory.CreateDirectory(receiveDirectory);
+        }
 
         public async Task StartAsync()
         {
@@ -63,14 +88,16 @@ namespace Drop.Shared
 
             try
             {
+                // Start UDP discovery listener
                 udpClient = new UdpClient(8910);
                 udpClient.EnableBroadcast = true;
-
-                // Start listening for device announcements
                 _ = Task.Run(ListenForDevices);
-
-                // Start announcing ourselves
                 _ = Task.Run(AnnounceSelf);
+
+                // Start TCP file receiver
+                tcpListener = new TcpListener(System.Net.IPAddress.Any, 8911);
+                tcpListener.Start();
+                _ = Task.Run(ListenForFiles);
                 
                 await Task.CompletedTask;
             }
@@ -85,6 +112,8 @@ namespace Drop.Shared
             isRunning = false;
             udpClient?.Close();
             udpClient = null;
+            tcpListener?.Stop();
+            tcpListener = null;
             await Task.CompletedTask;
         }
 
@@ -128,6 +157,123 @@ namespace Drop.Shared
                 {
                     Console.WriteLine($"Error listening for devices: {ex.Message}");
                 }
+            }
+        }
+
+        private async Task ListenForFiles()
+        {
+            while (isRunning && tcpListener != null)
+            {
+                try
+                {
+                    var client = await tcpListener.AcceptTcpClientAsync();
+                    _ = Task.Run(() => HandleIncomingFile(client));
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"Error accepting file connection: {ex.Message}");
+                }
+            }
+        }
+
+        private async Task HandleIncomingFile(TcpClient client)
+        {
+            try
+            {
+                using (client)
+                using (var stream = client.GetStream())
+                {
+                    // Read metadata line
+                    var metadataBuffer = new byte[4096];
+                    int bytesRead = await stream.ReadAsync(metadataBuffer, 0, metadataBuffer.Length);
+                    var metadataJson = Encoding.UTF8.GetString(metadataBuffer, 0, bytesRead);
+                    
+                    // Parse metadata (assuming it's null-terminated or we read until we have valid JSON)
+                    var metadata = JsonSerializer.Deserialize<FileMetadata>(metadataJson.TrimEnd('\0'));
+                    
+                    if (metadata == null)
+                    {
+                        Console.WriteLine("Failed to parse file metadata");
+                        return;
+                    }
+
+                    // Generate unique filename if needed
+                    var fileName = metadata.FileName;
+                    var savePath = Path.Combine(receiveDirectory, fileName);
+                    var counter = 1;
+                    var baseName = Path.GetFileNameWithoutExtension(fileName);
+                    var extension = Path.GetExtension(fileName);
+                    
+                    while (File.Exists(savePath))
+                    {
+                        fileName = $"{baseName}_{counter}{extension}";
+                        savePath = Path.Combine(receiveDirectory, fileName);
+                        counter++;
+                    }
+
+                    // Receive file data
+                    using (var fileStream = new FileStream(savePath, FileMode.Create, FileAccess.Write))
+                    {
+                        var buffer = new byte[8192];
+                        long totalBytesReceived = 0;
+                        
+                        while (totalBytesReceived < metadata.FileSize)
+                        {
+                            bytesRead = await stream.ReadAsync(buffer, 0, buffer.Length);
+                            if (bytesRead == 0) break;
+                            
+                            await fileStream.WriteAsync(buffer, 0, bytesRead);
+                            totalBytesReceived += bytesRead;
+                            
+                            // Report progress
+                            var progress = new TransferProgress
+                            {
+                                FileName = fileName,
+                                TotalBytes = metadata.FileSize,
+                                TransferredBytes = totalBytesReceived,
+                                Status = TransferStatus.InProgress
+                            };
+                            OnTransferProgress(progress);
+                        }
+
+                        // Verify checksum if provided
+                        if (!string.IsNullOrEmpty(metadata.Checksum))
+                        {
+                            var checksum = CalculateFileChecksum(savePath);
+                            if (checksum != metadata.Checksum)
+                            {
+                                Console.WriteLine($"Checksum mismatch for {fileName}");
+                                File.Delete(savePath);
+                                return;
+                            }
+                        }
+
+                        // Report completion
+                        var completedProgress = new TransferProgress
+                        {
+                            FileName = fileName,
+                            TotalBytes = metadata.FileSize,
+                            TransferredBytes = metadata.FileSize,
+                            Status = TransferStatus.Completed
+                        };
+                        OnTransferProgress(completedProgress);
+
+                        // Notify file received
+                        metadata.FileName = fileName;
+                        FileReceived?.Invoke(this, metadata);
+                        
+                        Console.WriteLine($"File received: {fileName} ({metadata.FileSize} bytes)");
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error handling incoming file: {ex.Message}");
+                OnTransferProgress(new TransferProgress
+                {
+                    FileName = "Unknown",
+                    Status = TransferStatus.Failed
+                });
             }
         }
 
@@ -192,6 +338,20 @@ namespace Drop.Shared
                     Status = TransferStatus.InProgress
                 };
 
+                // Calculate checksum
+                var checksum = CalculateFileChecksum(filePath);
+
+                // Create metadata
+                var metadata = new FileMetadata
+                {
+                    FileName = fileInfo.Name,
+                    FileSize = fileInfo.Length,
+                    FileType = fileInfo.Extension,
+                    Timestamp = DateTime.UtcNow,
+                    DeviceName = Environment.MachineName,
+                    Checksum = checksum
+                };
+
                 // Connect to target device
                 using var client = new TcpClient();
                 await client.ConnectAsync(targetDevice.IpAddress, 8911);
@@ -199,16 +359,10 @@ namespace Drop.Shared
                 using var stream = client.GetStream();
                 using var fileStream = fileInfo.OpenRead();
 
-                // Send file header
-                var header = JsonSerializer.Serialize(new
-                {
-                    FileName = fileInfo.Name,
-                    FileSize = fileInfo.Length,
-                    DeviceName = Environment.MachineName
-                });
-
-                var headerBytes = Encoding.UTF8.GetBytes(header);
-                await stream.WriteAsync(headerBytes, 0, headerBytes.Length);
+                // Send metadata as JSON line
+                var metadataJson = JsonSerializer.Serialize(metadata);
+                var metadataBytes = Encoding.UTF8.GetBytes(metadataJson + "\n");
+                await stream.WriteAsync(metadataBytes, 0, metadataBytes.Length);
 
                 // Send file data
                 var buffer = new byte[8192];
@@ -235,6 +389,14 @@ namespace Drop.Shared
                     Status = TransferStatus.Failed
                 });
             }
+        }
+
+        private string CalculateFileChecksum(string filePath)
+        {
+            using var sha256 = SHA256.Create();
+            using var stream = File.OpenRead(filePath);
+            var hash = sha256.ComputeHash(stream);
+            return BitConverter.ToString(hash).Replace("-", "").ToLowerInvariant();
         }
 
         protected virtual void OnTransferProgress(TransferProgress progress)

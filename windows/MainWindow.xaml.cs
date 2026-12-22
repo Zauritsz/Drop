@@ -16,6 +16,8 @@ namespace Drop
         private FileTransferService? transferService;
         private System.Windows.Controls.Button? dropButton;
         private readonly List<Device> discoveredDevices = new();
+        private System.Windows.Controls.ProgressBar? progressBar;
+        private System.Windows.Controls.TextBlock? statusText;
 
         public MainWindow()
         {
@@ -99,6 +101,36 @@ namespace Drop
             contentGrid.Children.Add(dropButton);
             mainGrid.Children.Add(contentGrid);
 
+            // Add progress bar and status text
+            var progressPanel = new System.Windows.Controls.StackPanel
+            {
+                VerticalAlignment = VerticalAlignment.Bottom,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(0, 0, 0, 40)
+            };
+            System.Windows.Controls.Grid.SetRow(progressPanel, 2);
+
+            progressBar = new System.Windows.Controls.ProgressBar
+            {
+                Width = 300,
+                Height = 8,
+                Margin = new Thickness(0, 10, 0, 0),
+                Visibility = Visibility.Collapsed
+            };
+
+            statusText = new System.Windows.Controls.TextBlock
+            {
+                Foreground = new SolidColorBrush(Colors.White),
+                FontSize = 14,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(0, 5, 0, 0),
+                Visibility = Visibility.Collapsed
+            };
+
+            progressPanel.Children.Add(statusText);
+            progressPanel.Children.Add(progressBar);
+            mainGrid.Children.Add(progressPanel);
+
             Content = mainGrid;
         }
 
@@ -139,22 +171,38 @@ namespace Drop
 
         private void InitializeTransferService()
         {
-            // Use Apple AirDrop BLE service for iOS detection
-            var appleService = new AppleAirDropService(Environment.MachineName);
-            appleService.DeviceDetected += (sender, device) =>
+            transferService = new FileTransferService();
+            
+            transferService.DeviceFound += (sender, device) =>
             {
                 Dispatcher.Invoke(() =>
                 {
                     if (!discoveredDevices.Any(d => d.IpAddress == device.IpAddress))
                     {
                         discoveredDevices.Add(device);
-                        Console.WriteLine($"Apple device detected: {device.Name} ({device.Type}) - {device.IpAddress}");
+                        UpdateStatus($"Device discovered: {device.Name} ({device.IpAddress})");
                     }
                 });
             };
 
-            // Start the Apple AirDrop service
-            _ = appleService.StartAsync();
+            transferService.TransferProgress += (sender, progress) =>
+            {
+                Dispatcher.Invoke(() =>
+                {
+                    UpdateProgress(progress);
+                });
+            };
+
+            transferService.FileReceived += (sender, metadata) =>
+            {
+                Dispatcher.Invoke(() =>
+                {
+                    UpdateStatus($"File received: {metadata.FileName}");
+                });
+            };
+
+            // Start the transfer service
+            _ = transferService.StartAsync();
         }
 
         private void DropButton_Click(object sender, RoutedEventArgs e)
@@ -202,10 +250,12 @@ namespace Drop
             if (discoveredDevices.Count > 0)
             {
                 var target = discoveredDevices[0];
+                UpdateStatus($"Sending {newest.Name} to {target.Name}...");
                 _ = transferService!.SendFileAsync(newest.FullName, target);
             }
             else
             {
+                UpdateStatus($"Ready to send: {newest.Name}");
                 MessageBox.Show($"Ready to send: {newest.Name}\n\n" +
                     "Your device is now discoverable as an iOS device.\n" +
                     "iOS devices can now see this PC in their sharing menu.",
@@ -215,27 +265,44 @@ namespace Drop
 
         private void StopFileTransfer()
         {
-            // Placeholder for stop logic
+            UpdateStatus("Transfer stopped");
+            progressBar!.Visibility = Visibility.Collapsed;
         }
 
-        private void TransferService_DeviceFound(object? sender, Device device)
+        private void UpdateStatus(string message)
         {
-            Dispatcher.Invoke(() =>
+            if (statusText != null)
             {
-                if (!discoveredDevices.Any(d => d.IpAddress == device.IpAddress))
+                statusText.Text = message;
+                statusText.Visibility = Visibility.Visible;
+            }
+        }
+
+        private void UpdateProgress(TransferProgress progress)
+        {
+            if (progressBar != null && statusText != null)
+            {
+                if (progress.Status == TransferStatus.InProgress)
                 {
-                    discoveredDevices.Add(device);
-                    Console.WriteLine($"Device found: {device.Name} ({device.IpAddress}) - Type: {device.Type}");
+                    progressBar.Visibility = Visibility.Visible;
+                    progressBar.Maximum = progress.TotalBytes;
+                    progressBar.Value = progress.TransferredBytes;
+                    
+                    var percentage = (progress.TransferredBytes * 100) / progress.TotalBytes;
+                    statusText.Text = $"Transferring {progress.FileName}: {percentage:F1}%";
+                    statusText.Visibility = Visibility.Visible;
                 }
-            });
-        }
-
-        private void TransferService_TransferProgress(object? sender, TransferProgress progress)
-        {
-            Dispatcher.Invoke(() =>
-            {
-                Console.WriteLine($"Transfer: {progress.FileName} - {progress.Status}");
-            });
+                else if (progress.Status == TransferStatus.Completed)
+                {
+                    statusText.Text = $"Completed: {progress.FileName}";
+                    progressBar.Visibility = Visibility.Collapsed;
+                }
+                else if (progress.Status == TransferStatus.Failed)
+                {
+                    statusText.Text = $"Failed: {progress.FileName}";
+                    progressBar.Visibility = Visibility.Collapsed;
+                }
+            }
         }
     }
 }

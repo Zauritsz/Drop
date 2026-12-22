@@ -4,11 +4,16 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
-    <RootNamespace>AirdropClone</RootNamespace>
+    <RootNamespace>Drop</RootNamespace>
+    <LangVersion>12</LangVersion>
     <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Version>0.2.0</Version>
+    <Description>Drop</Description>
   </PropertyGroup>
 
   <ItemGroup>
+    <Using Include="System.IO" />
     <Compile Include="..\shared\src\**\*.cs" LinkBase="Shared" />
   </ItemGroup>
 

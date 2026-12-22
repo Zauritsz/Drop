@@ -1,50 +1,44 @@
-# Drop - Cross-Platform File Transfer
+# Drop
 
-A simple, cross-platform file transfer application inspired by Apple's AirDrop.
+Send files between your own devices over the local network. No account, no internet, no cloud.
 
-## Project Structure
+- **Windows to Windows:** open Drop on both computers, press the big button (or drag files onto the window), pick the other computer. The other side sees who is sending what and accepts or declines.
+- **iPhone or Android, no app needed:** press "Use a phone" and scan the QR code. The page that opens can send photos and files to the computer and download the files you chose.
+
+Received files land in `Downloads\Drop`.
+
+## Run it
+
+You need Windows 10 or 11 and the [.NET 8 SDK](https://dotnet.microsoft.com/download) or newer.
 
 ```
-drop/
-├── README.md
-├── .gitignore
-├── windows/
-│   ├── Drop.csproj
-│   ├── MainWindow.xaml
-│   └── MainWindow.xaml.cs
-├── ios/
-│   ├── Package.swift
-│   └── Sources/
-│       ├── DropApp.swift
-│       └── ContentView.swift
-└── shared/
-    └── src/
-        └── FileTransferService.cs
+dotnet run --project windows
 ```
 
-## Features
+Windows asks once whether Drop may use the network. Allow it for **private networks**, otherwise other devices can't reach this computer.
 
-- **Simple UI**: One big button in the center
-- **Cross-platform**: Windows and iOS support (with more platforms planned)
-- **File Transfer**: Transfer files between devices wirelessly
+## Test it
 
-## Getting Started
+```
+dotnet run --project tests
+```
 
-### Windows
-1. Open the Windows folder in Visual Studio
-2. Build and run the project
+The tests stay on your own computer. To try two windows side by side, set `DROP_LOCAL=1` first and start the app twice: it then never touches the network.
 
-### iOS
-1. Use xtool to build and deploy iOS apps from Windows
-2. Install xtool: https://github.com/xtool-org/xtool
+## What it does to stay safe
 
-## Future Enhancements
+- Nothing is saved until you press Accept, and offers time out after a minute.
+- Names from the other side are cut down to a plain file name, so they can't point at another folder. Existing files are never overwritten.
+- Every file between two computers has a SHA-256 checksum. Damaged or half files are thrown away.
+- Received files get Windows' "from the internet" mark, so Windows can warn before opening a program.
+- Only home and office addresses may connect. The phone link has a random 128-bit key and stops working when you close it.
 
-- Additional platforms (Android, macOS, Linux)
-- File preview before transfer
-- Transfer progress indicators
-- Device discovery and pairing
+## Good to know
 
-## Development Tools
+- **Transfers are not encrypted.** Someone on the same network with the right tools could read them. Use Drop on a network you trust.
+- A computer's name isn't proof of who it is. Accept files you expect.
+- Drop doesn't show up in Apple's AirDrop menu. AirDrop is Apple's own closed system. Earlier versions tried to imitate it and that never worked, so that code is gone.
+- The app in `ios/` is an unfinished sketch: it doesn't build yet and speaks the old protocol. Use the QR code on an iPhone.
+- The phone page is tested with a desktop browser, not yet with a real phone.
 
-This project uses [xtool](https://github.com/xtool-org/xtool) for iOS development on Windows.
+How it works inside: [ARCHITECTURE.md](ARCHITECTURE.md)

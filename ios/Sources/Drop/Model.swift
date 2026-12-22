@@ -57,7 +57,7 @@ final class Model: ObservableObject {
 
     // MARK: sending
 
-    func pressBall() { switch ball { case .idle, .ready: target = nil; choosing = true; case .done: clear(); case .waiting, .moving: break } }
+    func pressBall() { switch ball { case .idle, .ready: target = nil; choosing = true; case .done: if files.isEmpty { clear() } else { ball = .ready(files.count); note = nil }; case .waiting, .moving: break } }
     func press(_ p: Peer) { guard !busy else { return }; if files.isEmpty { target = p; choosing = true } else { send(to: p) } }
 
     func add(_ new: [URL]) {

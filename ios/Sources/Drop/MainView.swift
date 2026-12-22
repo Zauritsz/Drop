@@ -5,7 +5,7 @@ import SwiftUI
 
 extension Color {
     init(_ hex: UInt32) { self.init(red: Double(hex >> 16 & 255) / 255, green: Double(hex >> 8 & 255) / 255, blue: Double(hex & 255) / 255) }
-    static let ink = Color(0xF4F3FF), soft = Color(0xB4B8D6), raised = Color(0x232948), panel = Color(0x181D38), indigo = Color(0x5B50EE), light = Color(0xC9C5FF)
+    static let ink = Color(0xF4F3FF), soft = Color(0xB4B8D6), raised = Color(0x232948), panel = Color(0x181D38), brand = Color(0x5B50EE), light = Color(0xC9C5FF)
 }
 
 struct MainView: View {
@@ -23,7 +23,7 @@ struct MainView: View {
         }
         .background { RadialGradient(colors: [Color(0x1B1F4B), Color(0x0B0F22)], center: .init(x: 0.5, y: 0.4), startRadius: 20, endRadius: 520).ignoresSafeArea() }
         .foregroundStyle(Color.ink)
-        .confirmationDialog("What do you want to send?", isPresented: $m.choosing) { Button("Photos and videos") { pickPhotos = true }; Button("Files") { pickFiles = true } }
+        .confirmationDialog("What do you want to send?", isPresented: $m.choosing, titleVisibility: .visible) { Button("Photos and videos") { pickPhotos = true }; Button("Files") { pickFiles = true } }
         .photosPicker(isPresented: $pickPhotos, selection: $photos, maxSelectionCount: 200, preferredItemEncoding: .current)
         .onChange(of: photos) { _, p in photos = []; Task { await m.take(photos: p) } }
         .fileImporter(isPresented: $pickFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { if case .success(let u) = $0 { m.take(files: u) } }
@@ -78,7 +78,7 @@ struct Ball: View {
         ZStack {
             Circle().fill(RadialGradient(stops: [.init(color: Color(0xA9A2FF), location: 0), .init(color: Color(0x6A5FF3), location: 0.32), .init(color: Color(0x463AD0), location: 0.72), .init(color: Color(0x2C2392), location: 1)], center: .init(x: 0.36, y: 0.27), startRadius: 0, endRadius: width * 0.78))
                 .overlay { Circle().fill(RadialGradient(colors: [Color(0xB9B3FF).opacity(0.5), .clear], center: .init(x: 0.62, y: 1.02), startRadius: 0, endRadius: width * 0.5)) }
-                .shadow(color: Color.indigo.opacity(0.6), radius: 34)
+                .shadow(color: Color.brand.opacity(0.6), radius: 34)
             Ellipse().fill(LinearGradient(colors: [.white.opacity(0.65), .white.opacity(0)], startPoint: .top, endPoint: .bottom)).frame(width: width * 0.4, height: width * 0.2).rotationEffect(.degrees(-24)).offset(x: -width * 0.13, y: -width * 0.33)
             VStack(spacing: 2) {
                 switch ball {
@@ -131,7 +131,7 @@ struct AskView: View {
                 Text((offer.files.count > 3 ? "and \(offer.files.count - 3) more, " : "") + size(offer.total)).foregroundStyle(Color.soft)
             }
             Spacer(minLength: 0)
-            Button { m.accept() } label: { Text("Accept").font(.headline).frame(maxWidth: .infinity, minHeight: 52) }.background(Color.indigo, in: .rect(cornerRadius: 14))
+            Button { m.accept() } label: { Text("Accept").font(.headline).frame(maxWidth: .infinity, minHeight: 52) }.background(Color.brand, in: .rect(cornerRadius: 14))
             Button { m.decline() } label: { Text("Decline").font(.headline).frame(maxWidth: .infinity, minHeight: 52) }.background(Color.raised, in: .rect(cornerRadius: 14))
         }.foregroundStyle(Color.ink).padding(.horizontal, 24).padding(.bottom, 16)
     }

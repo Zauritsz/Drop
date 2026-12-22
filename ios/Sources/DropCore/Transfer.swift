@@ -29,7 +29,7 @@ public final class Receiver: @unchecked Sendable {
         }
         guard fd >= 0 else { throw DropError.network }
         var a = sockaddr_in(), len = socklen_t(MemoryLayout<sockaddr_in>.size); _ = withSockaddr(&a) { s, _ in getsockname(fd, s, &len) }; port = UInt16(bigEndian: a.sin_port)
-        let fd = fd
+        let fd = self.fd
         Thread.detachNewThread { [weak self] in
             defer { close(fd) }
             while true {

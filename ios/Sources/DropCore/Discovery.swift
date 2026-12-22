@@ -61,8 +61,10 @@ public final class Discovery: @unchecked Sendable {
     public static func neighbours() -> [String] {
         var list: UnsafeMutablePointer<ifaddrs>?; guard getifaddrs(&list) == 0 else { return [] }; defer { freeifaddrs(list) }
         var out: [String] = []
-        for i in sequence(first: list, next: { $0?.pointee.ifa_next }) {
-            guard let i = i?.pointee, let sa = i.ifa_addr, sa.pointee.sa_family == UInt8(AF_INET), i.ifa_flags & UInt32(IFF_UP) != 0 else { continue }
+        var next = list
+        while let i = next?.pointee {
+            next = i.ifa_next
+            guard let sa = i.ifa_addr, sa.pointee.sa_family == UInt8(AF_INET), i.ifa_flags & UInt32(IFF_UP) != 0 else { continue }
             let nic = String(cString: i.ifa_name); guard nic.hasPrefix("en") || nic.hasPrefix("bridge") else { continue }
             let ip = text(sa.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee.sin_addr }); guard isLan(ip) else { continue }
             let base = ip.split(separator: ".").dropLast().joined(separator: "."); out += (1...254).map { "\(base).\($0)" }.filter { $0 != ip }

@@ -44,7 +44,7 @@ The tests stay on your own computer. To try two windows side by side, set `DROP_
 - **Transfers are not encrypted.** Someone on the same network with the right tools could read them. Use Drop on a network you trust.
 - A computer's name isn't proof of who it is. Accept files you expect.
 - Drop doesn't show up in Apple's AirDrop menu. AirDrop is Apple's own closed system. Earlier versions tried to imitate it and that never worked, so that code is gone.
-- The app in `ios/` is an unfinished sketch: it doesn't build yet and speaks the old protocol. Use the QR code on an iPhone.
+- There is a real iPhone app in [`ios/`](ios/README.md), built with [xtool](https://github.com/xtool-org/xtool). It is new and not yet tried on a real iPhone. The QR code works without it.
 - The phone page is tested with a desktop browser, not yet with a real phone.
 
 How it works inside: [ARCHITECTURE.md](ARCHITECTURE.md)

@@ -10,7 +10,7 @@ shared/src/    everything else, without any window code
   PhoneLink.cs   the web page for phones
   Qr.cs          the QR code
 tests/         console program that tests shared/src, no packages needed
-ios/           unfinished sketch, old protocol
+ios/           the iPhone app: DropCore (network and files) and Drop (the screen)
 design/        early design pages
 ```
 
@@ -21,6 +21,8 @@ Every two seconds each open Drop broadcasts one line of JSON:
 ```json
 {"App":"drop","V":2,"Id":"32 hex characters, new every start","Name":"LAPTOP","Port":8911,"Bye":false}
 ```
+
+It also sends that line straight to every device it already knows. An iPhone app may not use broadcasts without a special permission from Apple, so the phone says hello to each address in its own block of 256 instead, and hears the direct answers.
 
 A computer ignores its own `Id`. It drops a device after eight quiet seconds, or at once after `"Bye":true`.
 
@@ -47,5 +49,4 @@ It only runs while the QR code is on screen. Everything sits under `/<key>`:
 ## Next
 
 - Encryption, with a short code both people can compare
-- A real iPhone app on this protocol (needs Apple's multicast permission to find computers)
 - Folders

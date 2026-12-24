@@ -6,7 +6,7 @@ import SwiftUI
 @MainActor
 final class Model: ObservableObject {
     enum Ball: Equatable { case idle, ready(Int), waiting, moving, done }
-    struct Note: Equatable { var text: String, hint = "" }
+    struct Note: Equatable { var text: String; var hint = "" }
 
     @Published var peers: [Peer] = []
     @Published var files: [URL] = []

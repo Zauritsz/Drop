@@ -7,7 +7,9 @@ public struct FileItem: Codable, Equatable, Sendable {
 }
 
 public struct Offer: Codable, Equatable, Sendable {
-    public var v = 2, from: String, files: [FileItem]
+    // One per line: Xcode 27 does not build a default value and a value without one in the same `var`.
+    public var v = 2
+    public var from: String, files: [FileItem]
     public var total: Int64 { files.reduce(0) { $0 + $1.size } }
     enum CodingKeys: String, CodingKey { case v = "V", from = "From", files = "Files" }
 
@@ -21,7 +23,8 @@ public struct Offer: Codable, Equatable, Sendable {
 }
 
 struct Beacon: Codable {
-    var app = "drop", v = 2, id: String, name: String, port: Int, bye: Bool?
+    var app = "drop", v = 2
+    var id: String, name: String, port: Int, bye: Bool?
     enum CodingKeys: String, CodingKey { case app = "App", v = "V", id = "Id", name = "Name", port = "Port", bye = "Bye" }
 }
 

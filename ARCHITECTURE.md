@@ -7,6 +7,7 @@ shared/src/    everything else, without any window code
   Discovery.cs   finding other computers
   Transfer.cs    sending and receiving
   Inbox.cs       safe names, saving, checksums
+  Folders.cs     zips chosen folders before sending
   PhoneLink.cs   the web page for phones
   Qr.cs          the QR code
 tests/         console program that tests shared/src, no packages needed
@@ -49,4 +50,3 @@ It only runs while the QR code is on screen. Everything sits under `/<key>`:
 ## Next
 
 - Encryption, with a short code both people can compare
-- Folders

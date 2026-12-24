@@ -4,14 +4,14 @@
 
 Send files between your own devices over the local network. No account, no internet, no cloud.
 
-- **Windows to Windows:** open Drop on both computers, press the big button (or drag files onto the window), pick the other computer. The other side sees who is sending what and accepts or declines.
+- **Windows to Windows:** open Drop on both computers, press the big button (or drag files and folders onto the window), pick the other computer. The other side sees who is sending what and accepts or declines.
 - **iPhone or Android, no app needed:** press "Use a phone" and scan the QR code. The page that opens can send photos and files to the computer and download the files you chose.
 
 ![Choosing a computer, a finished transfer, and the QR code for a phone](docs/drop.png)
 
 Nearby computers float on the ring around the drop. You can also drag files straight onto one of them. The ring around the drop fills up while files move.
 
-Received files land in `Downloads\Drop`.
+Received files land in `Downloads\Drop`. A folder is sent as one zip file.
 
 ## Run it
 

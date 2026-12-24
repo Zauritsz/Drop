@@ -34,6 +34,22 @@ await Test("several files arrive unchanged, also an empty one and a big one", as
     t.Received += (l, _) => got = l.Count; await Transfer.Send(To(t), "me", files, p => last = p.Done, default);
     foreach (var f in files) Is(Same(f, Path.Combine(b, Path.GetFileName(f))), f); Is(last == 40_005_000, "progress " + last); Is(await Until(() => got == 3), "event"); Is(Directory.GetFiles(b).Length == 3, "left-overs");
 });
+await Test("a folder arrives as one zip, complete, without what its links point to", async () =>
+{
+    string a = Dir(), b = Dir(), outside = Dir(), trip = Path.Combine(a, "Trip 日本"); using var t = Box(b); Directory.CreateDirectory(Path.Combine(trip, "days", "empty"));
+    var one = Make(trip, "map.bin", 3_000_000); var two = Make(Path.Combine(trip, "days"), "größe.txt", 77); var loose = Make(a, "note.txt", 9); Make(outside, "secret.txt", 5); File.SetLastWriteTime(two, new DateTime(1975, 1, 1));
+    using (var link = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd", $"/c mklink /J \"{Path.Combine(trip, "link")}\" \"{outside}\"") { RedirectStandardOutput = true })!) link.WaitForExit();
+    Is(Directory.Exists(Path.Combine(trip, "link")), "no link made"); long told = 0; List<string> files;
+    using (var pack = new Folders())
+    {
+        files = await pack.Pack([trip, loose, Path.Combine(a, "gone")], d => told = d, default); Is(files.Count == 2 && files[1] == loose, "files"); Is(told == 3_000_077, "progress " + told);
+        await Transfer.Send(To(t), "me", files, null, default);
+        using var stop = new CancellationTokenSource(); stop.Cancel(); try { await pack.Pack([trip], null, stop.Token); throw new Exception("not cancelled"); } catch (OperationCanceledException) { }
+    }
+    Directory.Delete(Path.Combine(trip, "link"));   // the link only, .NET trips over it when it deletes the whole folder
+    Is(!File.Exists(files[0]) && File.Exists(loose), "clean up"); var back = Dir(); System.IO.Compression.ZipFile.ExtractToDirectory(Path.Combine(b, "Trip 日本.zip"), back);
+    Is(Same(one, Path.Combine(back, "Trip 日本", "map.bin")) && Same(two, Path.Combine(back, "Trip 日本", "days", "größe.txt")), "content"); Is(Directory.Exists(Path.Combine(back, "Trip 日本", "days", "empty")), "empty folder"); Is(!Directory.Exists(Path.Combine(back, "Trip 日本", "link")), "followed a link");
+});
 await Test("saying no writes nothing", async () =>
 {
     string a = Dir(), b = Dir(); using var t = Box(b, false); Is((await Fails(() => Transfer.Send(To(t), "me", [Make(a, "x", 10)], null, default))).Contains("said no"), "message"); Is(Directory.GetFiles(b).Length == 0, "file written");

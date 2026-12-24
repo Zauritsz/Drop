@@ -22,6 +22,7 @@ public partial class MainWindow : Window
     Discovery? discovery;
     PhoneLink? phone;
     List<string> chosen = [];
+    Folders? zips;
     CancellationTokenSource? sending;
     TaskCompletionSource<bool>? answer;
     static readonly string Me = Environment.GetEnvironmentVariable("DROP_NAME") is { Length: > 0 } n ? n : Environment.MachineName;
@@ -40,7 +41,7 @@ public partial class MainWindow : Window
         transfer.Received += (files, from) => Dispatcher.InvokeAsync(() => Got(files, from));
         transfer.ReceiveFailed += why => Dispatcher.InvokeAsync(() => Done("The transfer stopped", why));
         SourceInitialized += (_, _) => DarkFrame(); Loaded += (_, _) => { Breathe(); Begin(); };
-        Closed += (_, _) => { sending?.Cancel(); phone?.Dispose(); discovery?.Dispose(); transfer.Dispose(); };
+        Closed += (_, _) => { sending?.Cancel(); phone?.Dispose(); discovery?.Dispose(); transfer.Dispose(); zips?.Dispose(); };
         PreviewKeyDown += (_, e) => { if (e.Key != Key.Escape || answer != null) return; if (phone != null) ClosePhone(); else CloseMore(); };
     }
 
@@ -60,7 +61,7 @@ public partial class MainWindow : Window
     void Choose_Click(object s, RoutedEventArgs e)
     {
         var d = new Microsoft.Win32.OpenFileDialog { Multiselect = true, Title = "Choose files to send" };
-        if (d.ShowDialog(this) == true) Choose(d.FileNames);
+        if (d.ShowDialog(this) == true) _ = Choose(d.FileNames);
     }
 
     static bool HasFiles(DragEventArgs e) => e.Data.GetDataPresent(DataFormats.FileDrop);
@@ -73,18 +74,32 @@ public partial class MainWindow : Window
 
     void Window_DragLeave(object s, DragEventArgs e) { Swell(1); ShowBall(); }
 
-    void Window_Drop(object s, DragEventArgs e) { Swell(1); ShowBall(); if (sending == null && answer == null && e.Data.GetData(DataFormats.FileDrop) is string[] p) Choose(p); }
+    void Window_Drop(object s, DragEventArgs e) { Swell(1); ShowBall(); if (sending == null && answer == null && e.Data.GetData(DataFormats.FileDrop) is string[] p) _ = Choose(p); }
 
-    bool Choose(string[] paths)
+    async Task<bool> Choose(string[] paths)
     {
-        var files = paths.Where(File.Exists).ToList();
-        if (files.Count == 0) { Say("Drop sends files, not folders", "Zip the folder first."); return false; }
-        chosen = files; phone?.Share(chosen); ShowBall(); ShowPeers();
-        Say(files.Count == 1 ? Path.GetFileName(files[0]) : $"{Count(files.Count)} ready", (files.Count < paths.Length ? "Folders were left out. " : "") + (discovery?.Peers.Count > 0 ? "Pick a computer on the ring." : "No computer found yet. You can use a phone."), "Clear", Clear);
+        if (sending != null) return false;
+        List<string> files; var packed = new Folders();
+        if (!paths.Any(Directory.Exists)) files = paths.Where(File.Exists).ToList();
+        else
+        {
+            // Zipping counts as sending: it can be cancelled, and nothing else can start meanwhile.
+            sending = new(); ShowPeers(); Waiting(true); BallText("...", "zipping"); Say("Zipping the folder", "It is sent as one zip file.", "Cancel", () => sending?.Cancel());
+            long shown = 0; string? why = null; files = [];
+            void Tell(long done) { if (done - shown < 5_000_000) return; shown = done; Dispatcher.InvokeAsync(() => { if (sending != null) BallText("...", Net.Size(done)); }); }
+            try { files = await packed.Pack(paths, Tell, sending.Token); }
+            catch (OperationCanceledException) { why = "Cancelled."; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { why = e.Message; }
+            sending.Dispose(); sending = null; Waiting(false); ShowPeers();
+            if (why != null) { packed.Dispose(); ShowBall(); Say("The folder wasn't chosen", why); return false; }
+        }
+        if (files.Count == 0) { packed.Dispose(); ShowBall(); Say("Nothing to send", "That file or folder is no longer there."); return false; }
+        var old = zips; zips = packed; chosen = files; phone?.Share(chosen); old?.Dispose(); ShowBall(); ShowPeers();
+        Say(files.Count == 1 ? Path.GetFileName(files[0]) : $"{Count(files.Count)} ready", (discovery?.Peers.Count > 0 ? "Pick a computer on the ring." : "No computer found yet. You can use a phone."), "Clear", Clear);
         return true;
     }
 
-    void Clear() { chosen = []; phone?.Share(chosen); ShowBall(); ShowPeers(); Idle(); }
+    void Clear() { chosen = []; phone?.Share(chosen); zips?.Dispose(); ShowBall(); ShowPeers(); Idle(); }
 
     void Idle()
     {
@@ -120,9 +135,11 @@ public partial class MainWindow : Window
         AutomationProperties.SetName(b, chosen.Count > 0 ? "Send to " + p.Name : p.Name + ", choose files first");
         b.Click += (_, _) => { CloseMore(); if (chosen.Count == 0) Choose_Click(b, new()); else _ = Send(p); };
         b.DragOver += (_, e) => { e.Handled = true; e.Effects = HasFiles(e) && sending == null ? DragDropEffects.Copy : DragDropEffects.None; if (e.Effects != DragDropEffects.None) Say("Send to " + p.Name, "Let go to send."); };
-        b.Drop += (_, e) => { e.Handled = true; Swell(1); if (sending == null && e.Data.GetData(DataFormats.FileDrop) is string[] f && Choose(f)) _ = Send(p); };
+        b.Drop += (_, e) => { e.Handled = true; Swell(1); if (sending == null && e.Data.GetData(DataFormats.FileDrop) is string[] f) _ = ChooseAndSend(f, p); };
         return b;
     }
+
+    async Task ChooseAndSend(string[] paths, Peer p) { if (await Choose(paths)) await Send(p); }
 
     async Task Send(Peer p)
     {

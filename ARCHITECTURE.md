@@ -43,7 +43,7 @@ A file is written to a `.part` file and gets its real name only after the checks
 
 ## Phones: HTTP 8912, or a free port
 
-It only runs while the QR code is on screen. Everything sits under `/<key>`:
+It runs while the QR code is on screen, or all the time if you ticked "Remember my phone". Everything sits under `/<key>`:
 
 | Request | Does |
 |---|---|

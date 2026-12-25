@@ -2,9 +2,21 @@
 
 # Drop
 
-Send files between your own devices over the local network. No account, no internet, no cloud.
+Send files between your Windows PC and your phone, or between two PCs, over your own Wi-Fi. No account, no internet, no cloud.
 
-- **Always ready:** close or minimise the window on Windows and Drop waits next to the clock with a few MB of memory. It still receives: the window opens by itself when someone wants to send you files, and photos from a remembered phone just arrive. Click the icon to open Drop, right-click it to start Drop with Windows or to quit.
+![Pictures going from the PC to the phone page: the drop melts into the water on one screen and falls from the sky on the other](docs/demo.gif)
+
+*Left: the Windows app. Right: the page a phone gets, here in a desktop browser.*
+
+- **Small:** one 0.4 MB program without extra packages. It waits next to the clock with about 5 MB of memory.
+- **Careful:** it asks before it saves anything from another computer, checks every file between computers with SHA-256 and never overwrites anything.
+- **Tested:** 17 tests, including damaged files, dangerous file names and a sender that disappears halfway.
+
+[How it works inside](ARCHITECTURE.md)
+
+## What it does
+
+- **Always ready:** close or minimise the window and Drop waits next to the clock, where it still receives files. The window opens by itself when someone wants to send you files, and photos from a remembered phone just arrive. Click the icon to open Drop, right-click it to start Drop with Windows or to quit.
 - **Windows to Windows:** open Drop on both computers, tap the drop (or drag files and folders onto the window), then tap the other computer. The other side sees who is sending what and accepts or declines.
 - **iPhone or Android, no app needed:** tap "Your phone" and scan the QR code. The page that opens can send photos and files to the computer, shows the pictures you chose so you can hold one to save it, and downloads other files. Tick "Remember my phone" and you scan only once.
 
@@ -16,15 +28,15 @@ The water also moves when Windows' own animations are switched off. Set the envi
 
 Received files land in `Downloads\Drop`. A folder is sent as one zip file.
 
-## Run it
+## Get it
 
-You need Windows 10 or 11 and the [.NET 8 SDK](https://dotnet.microsoft.com/download) or newer.
+You need 64-bit Windows 10 or 11 and Microsoft's [.NET Desktop Runtime 10](https://dotnet.microsoft.com/download/dotnet/10.0) (x64).
 
-```
-dotnet run --project windows
-```
+1. Download the zip from [Releases](https://github.com/Zauritsz/Drop/releases) and unpack it.
+2. Open `Drop.exe`. It isn't signed, so Windows may warn you the first time.
+3. Allow Drop on **private networks** when Windows asks, otherwise other devices can't reach this computer.
 
-Windows asks once whether Drop may use the network. Allow it for **private networks**, otherwise other devices can't reach this computer.
+To build it yourself, install the [.NET SDK](https://dotnet.microsoft.com/download) and run `dotnet run --project windows`.
 
 ## Test it
 
@@ -32,11 +44,13 @@ Windows asks once whether Drop may use the network. Allow it for **private netwo
 dotnet run --project tests
 ```
 
+GitHub runs the same tests on Windows after every change.
+
 The tests stay on your own computer. To try two windows side by side, set `DROP_LOCAL=1` first and start the app twice, each with its own `DROP_NAME`: it then never touches the network. `DROP_NAME` gives a window another name.
 
 ## What it does to stay safe
 
-- Nothing is saved until you press Accept, and offers time out after a minute.
+- Nothing from another computer is saved until you press Accept, and offers time out after a minute. Files from the phone page are saved without asking, because only someone with its link can send them.
 - Names from the other side are cut down to a plain file name, so they can't point at another folder. Existing files are never overwritten.
 - Every file between two computers has a SHA-256 checksum. Damaged or half files are thrown away.
 - Received files get Windows' "from the internet" mark, so Windows can warn before opening a program.
@@ -49,8 +63,6 @@ The tests stay on your own computer. To try two windows side by side, set `DROP_
 - Drop doesn't show up in Apple's AirDrop menu. AirDrop is Apple's own closed system. Earlier versions tried to imitate it and that never worked, so that code is gone.
 - There is a real iPhone app in [`ios/`](ios/README.md), built with [xtool](https://github.com/xtool-org/xtool). It is new and not yet tried on a real iPhone. The QR code works without it.
 - The phone page is tested with a desktop browser, not yet with a real phone.
-
-How it works inside: [ARCHITECTURE.md](ARCHITECTURE.md)
 
 ## License
 

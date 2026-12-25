@@ -4,6 +4,7 @@
 
 Send files between your own devices over the local network. No account, no internet, no cloud.
 
+- **Always ready:** close or minimise the window on Windows and Drop waits next to the clock with a few MB of memory. It still receives: the window opens by itself when someone wants to send you files, and photos from a remembered phone just arrive. Click the icon to open Drop, right-click it to start Drop with Windows or to quit.
 - **Windows to Windows:** open Drop on both computers, tap the drop (or drag files and folders onto the window), then tap the other computer. The other side sees who is sending what and accepts or declines.
 - **iPhone or Android, no app needed:** tap "Your phone" and scan the QR code. The page that opens can send photos and files to the computer, shows the pictures you chose so you can hold one to save it, and downloads other files. Tick "Remember my phone" and you scan only once.
 
@@ -31,7 +32,7 @@ Windows asks once whether Drop may use the network. Allow it for **private netwo
 dotnet run --project tests
 ```
 
-The tests stay on your own computer. To try two windows side by side, set `DROP_LOCAL=1` first and start the app twice: it then never touches the network. `DROP_NAME` gives a window another name.
+The tests stay on your own computer. To try two windows side by side, set `DROP_LOCAL=1` first and start the app twice, each with its own `DROP_NAME`: it then never touches the network. `DROP_NAME` gives a window another name.
 
 ## What it does to stay safe
 

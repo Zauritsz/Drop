@@ -14,46 +14,60 @@ using Path = System.IO.Path;
 
 namespace Drop;
 
-public partial class MainWindow : Window
+public partial class MainWindow : Window, IScreen
 {
-    readonly Inbox inbox = new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "Drop"));
-    readonly Transfer transfer;
-    Discovery? discovery;
-    PhoneLink? phone;
+    readonly Engine engine;
+    Inbox inbox => engine.Inbox;
+    Discovery? discovery => engine.Discovery;
+    PhoneLink? phone => engine.Phone;
     List<string> chosen = [];
     Folders? zips;
     CancellationTokenSource? sending;
     TaskCompletionSource<bool>? answer;
-    static readonly string Me = Environment.GetEnvironmentVariable("DROP_NAME") is { Length: > 0 } n ? n : Environment.MachineName;
+    static string Me => Engine.Me;
     long lastTick;
     Action? action;
     // The water always moves here, also with Windows' animations off, since many people switch those off for speed. DROP_STILL=1 stops all movement.
     static bool Still => Environment.GetEnvironmentVariable("DROP_STILL") == "1";
 
-    public MainWindow()
+    /// <param name="forQuestion">Drop was waiting next to the clock and someone wants to send files.</param>
+    internal MainWindow(Engine e, bool forQuestion)
     {
-        InitializeComponent(); ShowBall();
-        transfer = new Transfer { Inbox = inbox, Ask = AskUser };
-        transfer.Receiving += p => Show(p, "Receiving", false);
-        transfer.Received += (files, from) => Dispatcher.InvokeAsync(() => Got(files, from));
-        transfer.ReceiveFailed += why => Dispatcher.InvokeAsync(() => Done("The transfer stopped", why));
-        SourceInitialized += (_, _) => DarkFrame(); Loaded += (_, _) => { Begin(); if (KeptKey() != null) OpenLink(); };
+        engine = e; popped = forQuestion; InitializeComponent(); ShowBall(); ShowActivated = !forQuestion;
+        Action<Shared.Progress, bool> moving = (p, isPhone) => Show(p, isPhone ? "Coming from your phone" : "Receiving", false);
+        Action<IReadOnlyList<string>, string, bool> got = (files, from, last) => Dispatcher.InvokeAsync(() => Got(files, from, last));
+        Action<string> failed = why => Dispatcher.InvokeAsync(() => Done("The transfer stopped", why)); Action peers = () => Dispatcher.InvokeAsync(ShowPeers);
+        engine.Receiving += moving; engine.Received += got; engine.Failed += failed; if (discovery != null) discovery.Changed += peers;
+        SourceInitialized += (_, _) => DarkFrame(); Loaded += (_, _) => { if (engine.Trouble is { } t) Say("Drop can't use the network", t); else ShowPeers(); if (phone != null) Watch(phone); };
         Pond.Still = Still; Pond.Drawn += Place; Scene.SizeChanged += (_, e) => { Pond.Size(e.NewSize.Width, e.NewSize.Height); Arrange(); };
-        void Pace() => Pond.Pace(WindowState != WindowState.Minimized, IsActive); StateChanged += (_, _) => Pace(); Activated += (_, _) => Pace(); Deactivated += (_, _) => Pace(); Loaded += (_, _) => Pace();
-        Closed += (_, _) => { sending?.Cancel(); phone?.Dispose(); discovery?.Dispose(); transfer.Dispose(); zips?.Dispose(); };
-        PreviewKeyDown += (_, e) => { if (e.Key != Key.Escape || answer != null) return; if (PhoneOpen) ClosePhone(); };
+        void Pace() => Pond.Pace(Seen, IsActive); StateChanged += (_, _) => { Pace(); if (WindowState == WindowState.Minimized && !Needed) Leave(); }; Activated += (_, _) => Pace(); Deactivated += (_, _) => Pace(); Loaded += (_, _) => Pace(); IsVisibleChanged += (_, _) => Pace();
+        Closing += (_, e) => { answer?.TrySetResult(false); if (Working) { e.Cancel = true; Leave(); } };
+        Closed += (_, _) => { away.Stop(); engine.Receiving -= moving; engine.Received -= got; engine.Failed -= failed; if (discovery != null) discovery.Changed -= peers; if (Engine.KeptKey() == null) engine.CloseLink(); else phone?.Share([]); zips?.Dispose(); };
+        away.Tick += (_, _) => { if (!Working) Close(); };
+        PreviewKeyDown += (_, e) => { if (answer == null) popped = false; if (e.Key != Key.Escape || answer != null) return; if (PhoneOpen) ClosePhone(); };
+        PreviewMouseDown += (_, _) => { if (answer == null) popped = false; };
     }
 
-    void Begin()
+    // ---- going back to the clock
+
+    readonly System.Windows.Threading.DispatcherTimer away = new() { Interval = TimeSpan.FromMilliseconds(300) };
+    bool popped;   // it opened by itself for a question and nobody has used it for anything else
+    bool Working => sending != null || engine.Busy;
+    // Minimised with files chosen, or with a link that only works while the window is there: then it is an ordinary minimised window.
+    bool Needed => chosen.Count > 0 || answer != null || phone != null && Engine.KeptKey() == null;
+    public bool Seen => IsVisible && WindowState != WindowState.Minimized && !away.IsEnabled;
+
+    /// <summary>Out of sight now. The window really closes when a running transfer is done.</summary>
+    public void Leave() { away.Start(); Hide(); }
+    public void Reopen() { away.Stop(); popped = false; Show(); WindowState = WindowState.Normal; Activate(); }
+
+    // Stays while the mouse is really moving here. One that only lies there doesn't count.
+    async void LeaveAfter(int milliseconds)
     {
-        try
-        {
-            transfer.Start(); discovery = new Discovery(Me, transfer.Port);
-            discovery.Changed += () => Dispatcher.InvokeAsync(ShowPeers); discovery.Start();
-            ShowPeers();
-        }
-        catch (System.Net.Sockets.SocketException e) { Say("Drop can't use the network", e.Message); }
+        do await Task.Delay(milliseconds); while (popped && IsMouseOver && Environment.TickCount64 - moved < (milliseconds = 3000));
+        if (popped && !Working && answer == null) Leave();
     }
+    long moved; Point at;
 
     // ---- choosing and sending
 
@@ -155,7 +169,7 @@ public partial class MainWindow : Window
         foreach (var (b, l) in floats) Canvas.SetTop(b, l.Y + l.Bob - 84);
     }
 
-    void Scene_Move(object s, MouseEventArgs e) => Pond.Touch(e.GetPosition(Scene), false);
+    void Scene_Move(object s, MouseEventArgs e) { var p = e.GetPosition(Scene); if (p != at) { at = p; moved = Environment.TickCount64; } Pond.Touch(p, false); }
     void Scene_Down(object s, MouseButtonEventArgs e) => Pond.Touch(e.GetPosition(Scene), true);
 
     async Task ChooseThen(string[] paths, Action then) { if (await Choose(paths)) then(); }
@@ -196,7 +210,7 @@ public partial class MainWindow : Window
 
     void Got(IReadOnlyList<string> files, string from, bool land = true)
     {
-        Done($"Received {Count(files.Count)} from {from}", files.Count == 1 ? Path.GetFileName(files[0]) : "Saved in Downloads\\Drop.", "Show in folder", () => Reveal(files[0])); if (sending == null && land) FallIn();
+        Done($"Received {Count(files.Count)} from {from}", files.Count == 1 ? Path.GetFileName(files[0]) : "Saved in Downloads\\Drop.", "Show in folder", () => Reveal(files[0])); if (sending == null && land) FallIn(); LeaveAfter(7000);
     }
 
     void Say(string text, string hint = "", string? button = null, Action? run = null) { idle = false; Status.Text = text; Hint.Text = hint; Action(button, run); }
@@ -205,7 +219,7 @@ public partial class MainWindow : Window
 
     // ---- receiving
 
-    async Task<bool> AskUser(Offer o, CancellationToken ct)
+    async Task<bool> IScreen.AskUser(Offer o, CancellationToken ct)
     {
         var mine = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         await Dispatcher.InvokeAsync(() =>
@@ -214,7 +228,7 @@ public partial class MainWindow : Window
             foreach (var f in o.Files.Take(5)) AskFiles.Children.Add(Row(f.Name, Net.Size(f.Size)));
             if (o.Files.Count > 5) AskFiles.Children.Add(Row($"and {o.Files.Count - 5} more", Net.Size(o.Total) + " in total"));
             AskPanel.Visibility = Visibility.Visible; PhonePanel.Visibility = Visibility.Collapsed; Cover.Visibility = Visibility.Visible; NoButton.Focus();
-            if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal; Activate();
+            bool back = !Seen; popped |= !IsVisible; away.Stop(); Show(); if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal; Topmost = true; if (!back) Activate();
         });
         using var _ = ct.Register(() => mine.TrySetCanceled(ct));
         try { return await mine.Task; }
@@ -222,6 +236,7 @@ public partial class MainWindow : Window
         {
             await Dispatcher.InvokeAsync(() =>
             {
+                Topmost = false; if (!(mine.Task.IsCompletedSuccessfully && mine.Task.Result)) LeaveAfter(300);
                 answer = null; AskPanel.Visibility = Visibility.Collapsed; PhonePanel.Visibility = PhoneOpen ? Visibility.Visible : Visibility.Collapsed; Cover.Visibility = PhonePanel.Visibility;
             });
         }
@@ -255,18 +270,20 @@ public partial class MainWindow : Window
 
     // The panel with the code is open. The link itself can also be on without it, for a phone that is remembered.
     bool PhoneOpen;
-    static readonly string KeyFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Drop", "phone.key");
-    static string? KeptKey() { try { return File.ReadAllText(KeyFile) is { Length: 22 } k && k.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_') ? k : null; } catch (Exception x) when (x is IOException or UnauthorizedAccessException) { return null; } }
+    static string? KeptKey() => Engine.KeptKey();
 
     bool OpenLink()
     {
-        phone?.Dispose(); phone = null; var p = new PhoneLink { Inbox = inbox, Kept = KeptKey() }; p.Share(chosen);
-        p.Receiving += x => Show(x, "Coming from your phone", false);
-        p.Received += (f, left) => Dispatcher.InvokeAsync(() => Got([f], "your phone", left == 0));
+        try { Watch(engine.OpenLink()); return true; }
+        catch (Exception x) when (x is InvalidOperationException or System.Net.Sockets.SocketException) { Say("The phone link can't start", x.Message); return false; }
+    }
+
+    void Watch(PhoneLink p)
+    {
+        p.Share(chosen);
         p.Given += f => Dispatcher.InvokeAsync(() => OnPhone($"Your phone has {Path.GetFileName(f)}", "It was saved from the page."));
         p.Shown += f => Dispatcher.InvokeAsync(() => OnPhone(PhoneLink.Shows(chosen) is > 1 and var n ? $"Your phone shows {n} pictures" : $"Your phone shows {Path.GetFileName(f)}", chosen.Count > PhoneLink.Shows(chosen) ? "Hold a picture there to save it. Tap Save for the rest." : "Hold a picture there to save it to Photos."));
-        try { p.Start(); } catch (Exception x) when (x is InvalidOperationException or System.Net.Sockets.SocketException) { p.Dispose(); Say("The phone link can't start", x.Message); return false; }
-        phone = p; Link.Text = p.Url; Code.Source = Picture(Qr.Encode(p.Url)); return true;
+        Link.Text = p.Url; Code.Source = Picture(Qr.Encode(p.Url));
     }
 
     // Something has reached the phone: the panel steps aside, so the drop can be seen leaving.
@@ -282,20 +299,20 @@ public partial class MainWindow : Window
     void ShowKeep()
     {
         bool kept = KeptKey() != null; KeepBox.IsChecked = kept; PhoneCloseButton.Content = kept ? "Done" : "Close the link";
-        KeepNote.Text = kept ? "Bookmark the page on your phone. It works whenever Drop is open here, for anyone who has the link." : "Use the same Wi-Fi. Anyone with this link can do the same until you close it.";
+        KeepNote.Text = kept ? "Bookmark the page on your phone. It works while Drop is open or waiting next to the clock, for anyone who has the link." : "Use the same Wi-Fi. Anyone with this link can do the same until you close it.";
     }
 
     void Keep_Changed(object s, RoutedEventArgs e)
     {
         if (KeepBox.IsChecked == (KeptKey() != null)) return;   // only showing how it is
-        try { if (KeepBox.IsChecked == true) { Directory.CreateDirectory(Path.GetDirectoryName(KeyFile)!); File.WriteAllText(KeyFile, PhoneLink.NewKey()); } else File.Delete(KeyFile); }
+        try { Engine.Keep(KeepBox.IsChecked == true); }
         catch (Exception x) when (x is IOException or UnauthorizedAccessException) { KeepNote.Text = x.Message; return; }
         if (OpenLink()) ShowKeep(); else ClosePanel();
     }
 
     void PhoneClose_Click(object s, RoutedEventArgs e) => ClosePhone();
     void ClosePanel() { PhoneOpen = false; PhonePanel.Visibility = Visibility.Collapsed; if (answer == null) Cover.Visibility = Visibility.Collapsed; }
-    void ClosePhone() { ClosePanel(); if (KeptKey() == null) { phone?.Dispose(); phone = null; } }
+    void ClosePhone() { ClosePanel(); if (KeptKey() == null) engine.CloseLink(); }
 
     static BitmapSource Picture(bool[,] m)
     {

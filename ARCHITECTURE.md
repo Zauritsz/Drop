@@ -2,6 +2,9 @@
 
 ```
 windows/       WPF window (.NET 8)
+  Program.cs     starts small next to the clock, loads the window only when it is opened, starts itself again small when it closes
+  Engine.cs      what is always on: being found, receiving, the link for a remembered phone
+  Tray.cs        the icon next to the clock and its menu
 shared/src/    everything else, without any window code
   Net.cs         network addresses and small helpers
   Discovery.cs   finding other computers

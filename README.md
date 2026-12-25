@@ -10,7 +10,7 @@ Send files between your Windows PC and your phone, or between two PCs, over your
 
 - **Small:** one 0.4 MB program without extra packages. It waits next to the clock with about 5 MB of memory.
 - **Careful:** it asks before it saves anything from another computer, checks every file between computers with SHA-256 and never overwrites anything.
-- **Encrypted between apps:** Windows to Windows and iPhone app to Windows. The first time two devices meet, both show the same six digits, and nothing is sent before you confirm them.
+- **Encrypted between apps:** Windows to Windows and iPhone app to Windows. The first time two devices meet, both show the same six digits, and nothing is sent before you confirm them. New in 0.5, which is being tested: the download below is still 0.4.1, without encryption.
 - **Tested:** 24 tests, including damaged files, dangerous file names, a listener, and someone in between who pretends to be the other device.
 
 [How it works inside](ARCHITECTURE.md)

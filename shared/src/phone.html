@@ -1,0 +1,51 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0f3244"><title>Drop</title><link rel="apple-touch-icon" href="/%KEY%/icon">
+<style>
+:root{color-scheme:dark;--ink:#fbfff0;--soft:#d5ece2;--warm:#ffcf92;--deep:#102d47}*{box-sizing:border-box}html{background:var(--deep);overflow-x:clip}
+body{margin:0;min-height:100vh;min-height:100dvh;overflow-x:clip;color:var(--ink);font:16px/1.4 -apple-system,system-ui,"Segoe UI",sans-serif;-webkit-text-size-adjust:100%}
+#scene{position:relative;height:100vh;height:100svh;min-height:540px;overflow:hidden}canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated}#scene:after{content:"";position:absolute;inset:auto 0 0;height:80px;background:linear-gradient(transparent,var(--deep))}
+#top{position:absolute;top:calc(18px + env(safe-area-inset-top));left:24px;right:24px;text-align:center;text-shadow:0 1px 2px #0007;pointer-events:none}#top b{display:block;font-weight:600;font-size:18px}#top span{font-size:15px;color:var(--soft)}
+label{position:absolute;left:0;top:0;width:180px;height:200px;margin:-110px 0 0 -90px;text-align:center;color:#3a140c;cursor:pointer;-webkit-tap-highlight-color:transparent;border-radius:90px}label b{display:block;margin-top:84px;font:700 38px/1 ui-rounded,system-ui,sans-serif;letter-spacing:-.02em;font-variant-numeric:tabular-nums}label span{font-weight:600;font-size:15px}label.low{color:var(--ink);text-shadow:0 1px 2px #0008}
+input{position:absolute;opacity:0;width:1px;height:1px}label:has(:focus-visible){outline:2px solid #fff}
+#box{position:relative;max-width:480px;margin:-33svh auto 0;padding:0 18px calc(28px + env(safe-area-inset-bottom))}#box p{margin:0 0 12px;text-align:center;font-size:15px;text-shadow:0 1px 2px #000a}#keep{font-size:14px!important;color:var(--soft);padding-top:18px}
+#pics{display:grid;grid-template-columns:1fr 1fr;gap:10px}#pics img{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:16px;background:#0b283baa;-webkit-touch-callout:default}#pics img:only-child{grid-column:1/3;aspect-ratio:auto;max-height:60svh;object-fit:contain;background:none}
+ul{list-style:none;margin:12px 0 0;padding:0}li a{display:flex;gap:14px;align-items:center;justify-content:space-between;min-height:58px;padding:9px 18px;margin-bottom:8px;border-radius:16px;background:#0b283bd9;color:inherit;text-decoration:none}li a>:first-child{overflow-wrap:anywhere;min-width:0}li small{display:block;color:var(--soft);font-size:14px}li a>b{flex:none;color:var(--warm);font-weight:600}a:focus-visible{outline:2px solid #fff;outline-offset:2px}[hidden]{display:none!important}
+</style>
+<main><div id="scene"><canvas id="pond" aria-hidden="true"></canvas><div id="top" aria-live="polite"><b></b><span></span></div><label id="drop"><b></b><span></span><input type="file" multiple id="pick" aria-label="Choose photos or files to send to your PC"></label></div>
+<section id="box"><p id="how" hidden>Hold a picture to save it to Photos</p><div id="pics"></div><ul id="files"></ul><p id="keep" hidden>Add this page to your Home Screen or bookmarks. It works whenever Drop is open on your PC.</p></section></main>
+<script>
+%POND%
+const K='/%KEY%',$=i=>document.getElementById(i),wait=ms=>new Promise(r=>setTimeout(r,ms)),still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+$('keep').hidden='%KEEP%'!='1';
+const P=new Pond($('pond'),{sea:.5,drop:Math.min(216,innerHeight*.3)}),D=$('drop'),[TB,TS]=$('top').children,[DB,DS]=D.children;
+const say=(a,b='')=>{TB.textContent=a;TS.textContent=b},ball=(a,b='',level=.95)=>{DB.textContent=a;DS.textContent=b;P.level=level;D.className=level<.4?'low':'';if(still){P.shown=level;paint()}};
+const deep=()=>{P.time=timeOf(new Date().getHours());const s=TIMES[P.time],c=a=>`rgb(${a})`;document.documentElement.style.setProperty('--deep',c(s[1][6]));document.querySelector('[name=theme-color]').content=c(s[0][0])};
+const paint=()=>{P.draw();const a=P.at;D.style.transform=`translate(${a.x}px,${a.y}px) scale(${a.sx},${a.sy})`;DB.style.opacity=DS.style.opacity=a.o};
+const idle=()=>{say('Send something to your PC','Tap the drop');ball('Drop','Choose files')};
+// The drop leaves, and comes back with new words. Without movement only the words change.
+const next=(how,delay,show)=>{if(still){show();paint()}else P.next(how,delay,show)};
+const fit=()=>{const r=$('scene').getBoundingClientRect();P.size(r.width,r.height);paint()};deep();fit();new ResizeObserver(fit).observe($('scene'));setInterval(deep,6e5);
+let last=0,acc=0;const run=n=>{acc+=Math.min(.1,(n-last)/1000);last=n;if(acc>=1/31){while(acc>=1/62){P.step(1/60);acc-=1/60}paint()}requestAnimationFrame(run)};if(!still)requestAnimationFrame(run);
+for(const e of['pointerdown','pointermove'])$('scene').addEventListener(e,q=>{const y=(q.clientY-$('scene').getBoundingClientRect().top)/P.P;if(y>P.sea-8)P.push(q.clientX/P.P,e=='pointerdown'?3:.35,3)},{passive:true});
+
+// ---- to the PC
+let busy=false;
+const send=(f,before,all,left)=>new Promise(done=>{const x=new XMLHttpRequest;x.open('POST',K+'/put?name='+encodeURIComponent(f.name)+'&left='+left);x.upload.onprogress=e=>{const p=Math.min(.99,(before+e.loaded)/Math.max(1,all));ball(Math.floor(p*100)+'%','',p)};x.onload=()=>done(x.status==200?'':x.responseText);x.onerror=()=>done('Not sent');x.send(f)});
+$('pick').onchange=async e=>{const fs=[...e.target.files];if(!fs.length||busy)return;busy=e.target.disabled=true;const all=fs.reduce((n,f)=>n+f.size,0);let at=0,ok=0,why='';
+ for(const[i,f]of fs.entries()){say('Sending to your PC',fs.length>1?`${i+1} of ${fs.length}, keep this page open`:'Keep this page open');const r=await send(f,at,all,fs.length-1-i);r?why=r:ok++;at+=f.size}
+ e.target.value='';if(!why){say('Your PC has '+(ok==1?'it':`all ${ok} files`));ball('\u2713','Sent',1);await wait(450);next('up',.7,()=>ball('Drop','Send more'));await wait(1800)}else{say(ok?`${ok} of ${fs.length} arrived`:'It did not arrive',why+'. Is Drop still open on your PC?');ball('Drop','Try again')}
+ busy=e.target.disabled=false};
+
+// ---- from the PC
+const got=async t=>{next('in',.9,()=>{say(t);ball('\u2713','Got it',1)});await wait(4200);ball('Drop','Choose files');busy=$('pick').disabled=false};
+const coming=()=>{busy=$('pick').disabled=true;say('Coming from your PC');if(!still)P.out()};
+let seen='',had=-1,soon=0,lost=0;
+const picture=f=>new Promise(done=>{const i=new Image;i.alt=f.name;i.onload=()=>done(1);i.onerror=()=>{i.remove();$('files').append(row(f));done(0)};i.src=K+'/get/'+f.i+'?show'+f.at;$('pics').append(i)});
+const row=f=>{const l=document.createElement('li'),a=document.createElement('a'),n=document.createElement('span'),z=document.createElement('small'),b=document.createElement('b');n.textContent=f.name;z.textContent=f.size;b.textContent='Save';n.append(z);a.append(n,b);a.href=K+'/get/'+f.i;a.onclick=()=>{if(!busy){soon=40;coming()}};l.append(a);return l};
+const show=async j=>{$('pics').replaceChildren();$('files').replaceChildren(...j.filter(f=>!f.pic).map(row));const p=j.filter(f=>f.pic);$('how').hidden=!p.length;
+ if(!p.length){if(j.length)say(j.length==1?'A file from your PC':`${j.length} files from your PC`,'Tap Save');else idle();return}
+ coming();const n=(await Promise.race([Promise.all(p.map(picture)),wait(20000).then(()=>[1])])).filter(Boolean).length;$('how').hidden=!n;if(n)await got(p.length==1?'A picture from your PC':`${p.length} pictures from your PC`);else{next('up',0,()=>{});idle();busy=$('pick').disabled=false}};
+const list=async()=>{try{const t=await(await fetch(K+'/list')).text();if(lost>1)idle();lost=0;if(t!=seen&&!busy){seen=t;await show(JSON.parse(t))}
+  const g=+await(await fetch(K+'/given')).text();if(had>=0&&g>had&&soon){soon=0;await got('Saved on your phone')}else if(soon&&!--soon){next('up',0,()=>{});idle();busy=$('pick').disabled=false}had=g}
+ catch{if(++lost==2&&!busy)say('Drop is closed on your PC','Open it there and this page wakes up')}setTimeout(list,soon?400:1500)};
+idle();list();
+</script></html>

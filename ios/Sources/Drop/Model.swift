@@ -12,6 +12,7 @@ final class Model: ObservableObject {
     @Published var files: [URL] = []
     @Published var ball = Ball.idle
     @Published var progress = 0.0
+    @Published var receiving = false
     @Published var flight: Flight?
     @Published var note: Note?
     @Published var question: Question?
@@ -112,9 +113,9 @@ final class Model: ObservableObject {
             if ProcessInfo.processInfo.environment["DROP_TEST"] == "accept" { accept() }
             #endif
         case .withdrawn: question = nil
-        case .progress(let p): if -lastDraw.timeIntervalSinceNow > 0.08 || p.done == p.total { lastDraw = Date(); moved(p, "Receiving") }
-        case .received(let urls, let from): UIApplication.shared.isIdleTimerDisabled = false; refresh(); finish("\(count(urls.count)) from \(from)", hint: "Find it under Received files.", arriving: true)
-        case .failed(let why): UIApplication.shared.isIdleTimerDisabled = false; ball = files.isEmpty ? .idle : .ready(files.count); progress = 0; note = Note(text: "It didn't arrive", hint: why)
+        case .progress(let p): if -lastDraw.timeIntervalSinceNow > 0.08 || p.done == p.total { lastDraw = Date(); receiving = true; moved(p, "Receiving") }
+        case .received(let urls, let from): UIApplication.shared.isIdleTimerDisabled = false; refresh(); finish("\(count(urls.count)) from \(from)", hint: "Find it under Received files.", arriving: true); receiving = false
+        case .failed(let why): UIApplication.shared.isIdleTimerDisabled = false; ball = files.isEmpty ? .idle : .ready(files.count); progress = 0; receiving = false; note = Note(text: "It didn't arrive", hint: why)
         }
     }
     private var lastDraw = Date.distantPast

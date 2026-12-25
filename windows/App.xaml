@@ -3,23 +3,21 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              StartupUri="MainWindow.xaml">
     <Application.Resources>
-        <SolidColorBrush x:Key="Ink" Color="#F2F7E9"/>
-        <SolidColorBrush x:Key="Soft" Color="#A9C9BF"/>
-        <SolidColorBrush x:Key="Line" Color="#16403E"/>
-        <SolidColorBrush x:Key="Panel" Color="#143837"/>
-        <SolidColorBrush x:Key="Raised" Color="#1B4A47"/>
-        <SolidColorBrush x:Key="RaisedHover" Color="#245C58"/>
-        <SolidColorBrush x:Key="Warm" Color="#FF8A5C"/>
-        <SolidColorBrush x:Key="WarmHover" Color="#FF9E76"/>
-        <SolidColorBrush x:Key="Light" Color="#FFC3A0"/>
-        <SolidColorBrush x:Key="OnWarm" Color="#32110A"/>
+        <SolidColorBrush x:Key="Ink" Color="#FBFFF0"/>
+        <SolidColorBrush x:Key="Soft" Color="#D5ECE2"/>
+        <SolidColorBrush x:Key="Line" Color="#0B2136"/>
+        <SolidColorBrush x:Key="Panel" Color="#173450"/>
+        <SolidColorBrush x:Key="Raised" Color="#E60F2B45"/>
+        <SolidColorBrush x:Key="RaisedHover" Color="#1E4766"/>
+        <SolidColorBrush x:Key="Warm" Color="#FFA676"/>
+        <SolidColorBrush x:Key="WarmHover" Color="#FFBB91"/>
+        <SolidColorBrush x:Key="Light" Color="#FFCF92"/>
+        <SolidColorBrush x:Key="OnWarm" Color="#3A140C"/>
         <FontFamily x:Key="Display">./fonts/#Bricolage Grotesque 14pt, Segoe UI Variable Display, Segoe UI</FontFamily>
         <FontFamily x:Key="Icons">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
 
-        <!-- The drop: its outline in a 240 x 310 box, and the warm liquid inside. -->
+        <!-- The outline of the drop in a 240 x 310 box. Pond.cs draws the drop itself. -->
         <Geometry x:Key="DropShape">M120,6 C142,62 222,118 222,196 A102,102 0 0 1 18,196 C18,118 98,62 120,6 Z</Geometry>
-        <LinearGradientBrush x:Key="Liquid" MappingMode="Absolute" StartPoint="48,0" EndPoint="168,310"><GradientStop Color="#FFD9A0"/><GradientStop Color="#FF8A5C" Offset="0.45"/><GradientStop Color="#D83F6B" Offset="1"/></LinearGradientBrush>
-        <RadialGradientBrush x:Key="Glow" MappingMode="Absolute" GradientOrigin="158,260" Center="158,260" RadiusX="100" RadiusY="130"><GradientStop Color="#F2FFF0C2"/><GradientStop Color="#00FFB37A" Offset="1"/></RadialGradientBrush>
 
         <Style x:Key="Focus"><Setter Property="Control.Template"><Setter.Value><ControlTemplate><Rectangle Stroke="White" StrokeThickness="2" RadiusX="14" RadiusY="14" Margin="-4"/></ControlTemplate></Setter.Value></Setter></Style>
         <Style x:Key="DropFocus"><Setter Property="Control.Template"><Setter.Value><ControlTemplate><Viewbox Margin="-10"><Path Data="{StaticResource DropShape}" Stroke="White" StrokeThickness="4"/></Viewbox></ControlTemplate></Setter.Value></Setter></Style>
@@ -64,9 +62,22 @@
             </ControlTemplate></Setter.Value></Setter>
         </Style>
 
-        <!-- A computer in the list. Its content is made in MainWindow.Row. -->
-        <Style x:Key="Device" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Padding" Value="18,0,14,0"/><Setter Property="Height" Value="66"/><Setter Property="Margin" Value="4,4,4,6"/><Setter Property="AllowDrop" Value="True"/>
+        <Style TargetType="CheckBox">
+            <Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
+                <StackPanel Orientation="Horizontal" Background="Transparent">
+                    <Border x:Name="box" Width="22" Height="22" CornerRadius="7" BorderThickness="2" BorderBrush="{StaticResource Light}" Background="{StaticResource Line}" VerticalAlignment="Center"><TextBlock x:Name="tick" Text="&#xE73E;" FontFamily="{StaticResource Icons}" FontSize="13" Foreground="{StaticResource OnWarm}" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Hidden"/></Border>
+                    <ContentPresenter Margin="10,0,0,1" VerticalAlignment="Center"/>
+                </StackPanel>
+                <ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="box" Property="Background" Value="{StaticResource Light}"/><Setter TargetName="tick" Property="Visibility" Value="Visible"/></Trigger></ControlTemplate.Triggers>
+            </ControlTemplate></Setter.Value></Setter>
         </Style>
+
+        <!-- Lies over something Pond.cs draws: the drop, or a lantern with its name. -->
+        <Style x:Key="Float" TargetType="Button">
+            <Setter Property="Foreground" Value="{StaticResource Ink}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border Background="Transparent"><ContentPresenter/></Border></ControlTemplate></Setter.Value></Setter>
+        </Style>
+        <DropShadowEffect x:Key="Legible" BlurRadius="4" ShadowDepth="1" Direction="270" Opacity="0.55"/>
     </Application.Resources>
 </Application>

@@ -1,58 +1,32 @@
 <Window x:Class="Drop.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:Drop"
         Title="Drop" Width="480" Height="760" MinWidth="460" MinHeight="690" Icon="assets/drop.ico"
-        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="15" Foreground="{StaticResource Ink}" Background="#0D2B2A"
+        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="15" Foreground="{StaticResource Ink}" Background="#101F40"
         UseLayoutRounding="True" AllowDrop="True" DragOver="Window_DragOver" DragLeave="Window_DragLeave" Drop="Window_Drop" WindowStartupLocation="CenterScreen">
     <Grid>
-        <Grid Margin="24,12,24,20">
-            <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <Canvas x:Name="Scene" ClipToBounds="True" PreviewMouseMove="Scene_Move" PreviewMouseDown="Scene_Down" Background="Transparent">
+            <local:Pond x:Name="Pond"/>
+            <Button x:Name="DropButton" Width="176" Height="226" Style="{StaticResource Float}" Click="Choose_Click" FocusVisualStyle="{StaticResource DropFocus}" AutomationProperties.Name="Choose files to send">
+                <StackPanel x:Name="BallWords" VerticalAlignment="Top" Margin="0,110,0,0" RenderTransformOrigin="0.5,0.4">
+                    <TextBlock x:Name="BallMain" Text="Drop" FontFamily="{StaticResource Display}" FontSize="39" FontWeight="Bold" TextAlignment="Center" LineHeight="42" LineStackingStrategy="BlockLineHeight"/>
+                    <TextBlock x:Name="BallSub" Text="Choose files" FontSize="14.5" FontWeight="SemiBold" TextAlignment="Center"/>
+                </StackPanel>
+            </Button>
+            <Canvas x:Name="PeerList"/>
+        </Canvas>
 
-            <!-- The drop takes the room that is left, so it grows when the list of computers makes way. -->
-            <Viewbox x:Name="DropHost" MaxHeight="350" Margin="0,4,0,10" RenderTransformOrigin="0.5,1">
-                <Viewbox.RenderTransform><TransformGroup><ScaleTransform x:Name="Squash"/><TranslateTransform x:Name="Fall"/></TransformGroup></Viewbox.RenderTransform>
-                <Button x:Name="DropButton" Width="240" Height="310" Margin="6" Click="Choose_Click" Cursor="Hand" FocusVisualStyle="{StaticResource DropFocus}" AutomationProperties.Name="Choose files to send" RenderTransformOrigin="0.5,0.6">
-                    <Button.RenderTransform><ScaleTransform/></Button.RenderTransform>
-                    <Button.Template>
-                        <ControlTemplate TargetType="Button">
-                            <Grid Clip="{StaticResource DropShape}"><ContentPresenter/><Rectangle x:Name="over" Fill="White" Opacity="0"/>
-                                <Path Data="M56,150 C62,126 77,108 92,94" Stroke="#D9FFFFFF" StrokeThickness="11" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-                            </Grid>
-                            <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="over" Property="Opacity" Value="0.12"/></Trigger></ControlTemplate.Triggers>
-                        </ControlTemplate>
-                    </Button.Template>
-                    <Grid Width="240" Height="310">
-                        <Rectangle Fill="{StaticResource Liquid}"/><Rectangle Fill="{StaticResource Glow}"/>
-                        <!-- The empty part above the liquid. It slides up as the drop fills, and its wavy edge drifts sideways. -->
-                        <Canvas><Path Fill="#1D504D" Data="M0,-340 H720 V0 C680,12 640,12 600,0 S520,-12 480,0 C440,12 400,12 360,0 S280,-12 240,0 C200,12 160,12 120,0 S40,-12 0,0 Z">
-                            <Path.RenderTransform><TranslateTransform x:Name="Surface" Y="52"/></Path.RenderTransform></Path></Canvas>
-                        <StackPanel x:Name="BallWords" VerticalAlignment="Top" Margin="0,152,0,0" TextElement.Foreground="{StaticResource OnWarm}">
-                            <TextBlock x:Name="BallMain" Text="Drop" FontFamily="{StaticResource Display}" FontSize="52" FontWeight="Bold" TextAlignment="Center"/>
-                            <TextBlock x:Name="BallSub" Text="Choose files" FontSize="17" FontWeight="SemiBold" TextAlignment="Center" Margin="0,-4,0,0"/>
-                        </StackPanel>
-                    </Grid>
-                </Button>
-            </Viewbox>
+        <!-- What is going on, in one quiet line. -->
+        <StackPanel VerticalAlignment="Top" Margin="36,22,36,0" MaxWidth="460">
+            <TextBlock x:Name="Status" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" TextAlignment="Center" TextTrimming="CharacterEllipsis" MaxHeight="50" Effect="{StaticResource Legible}" AutomationProperties.LiveSetting="Polite"/>
+            <TextBlock x:Name="Hint" Foreground="{StaticResource Soft}" FontSize="14.5" Margin="0,2,0,0" TextWrapping="Wrap" TextAlignment="Center" MaxHeight="42" TextTrimming="CharacterEllipsis" Effect="{StaticResource Legible}"/>
+            <Button x:Name="ActionButton" Style="{StaticResource Quiet}" HorizontalAlignment="Center" Click="Action_Click" Visibility="Collapsed"/>
+        </StackPanel>
 
-            <Canvas x:Name="Splash" Panel.ZIndex="6" IsHitTestVisible="False" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,14"/>
+        <Button x:Name="FolderButton" Style="{StaticResource Quiet}" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,12" Click="Folder_Click" AutomationProperties.Name="Received files"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8B7;" FontFamily="{StaticResource Icons}" FontSize="16" VerticalAlignment="Center"/><TextBlock Text="Received files" Margin="9,0,0,0" Foreground="{StaticResource Ink}"/></StackPanel></Button>
 
-            <StackPanel Grid.Row="1" Margin="0,0,0,16" MinHeight="92">
-                <TextBlock x:Name="Percent" FontFamily="{StaticResource Display}" FontSize="54" FontWeight="Bold" TextAlignment="Center" LineHeight="58" LineStackingStrategy="BlockLineHeight" Visibility="Collapsed"/>
-                <TextBlock x:Name="Status" FontFamily="{StaticResource Display}" FontSize="22" FontWeight="Bold" TextWrapping="Wrap" TextAlignment="Center" TextTrimming="CharacterEllipsis" MaxHeight="58" AutomationProperties.LiveSetting="Polite"/>
-                <TextBlock x:Name="Hint" Foreground="{StaticResource Soft}" Margin="0,4,0,0" TextWrapping="Wrap" TextAlignment="Center" MaxHeight="44" TextTrimming="CharacterEllipsis"/>
-                <Button x:Name="ActionButton" Style="{StaticResource Quiet}" HorizontalAlignment="Center" Margin="0,4,0,0" Click="Action_Click" Visibility="Collapsed"/>
-            </StackPanel>
-
-            <ScrollViewer x:Name="PeerScroll" Grid.Row="2" MaxHeight="190" Margin="-4,0,-4,14" VerticalScrollBarVisibility="Auto" Focusable="False"><StackPanel x:Name="PeerList"/></ScrollViewer>
-
-            <Grid Grid.Row="3">
-                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
-                <Button Click="Phone_Click" AutomationProperties.Name="Use a phone"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8EA;" FontFamily="{StaticResource Icons}" FontSize="17" VerticalAlignment="Center" Foreground="{StaticResource Light}"/><TextBlock Text="Use a phone" Margin="10,0,0,0"/></StackPanel></Button>
-                <Button Grid.Column="2" Click="Folder_Click" AutomationProperties.Name="Received files"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8B7;" FontFamily="{StaticResource Icons}" FontSize="17" VerticalAlignment="Center" Foreground="{StaticResource Light}"/><TextBlock Text="Received files" Margin="10,0,0,0"/></StackPanel></Button>
-            </Grid>
-        </Grid>
-
-        <Grid x:Name="Cover" Background="#E60D2B2A" Visibility="Collapsed" KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.ControlTabNavigation="Cycle">
+        <Grid x:Name="Cover" Background="#B80B1830" Visibility="Collapsed" KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.ControlTabNavigation="Cycle">
             <Border x:Name="AskPanel" Background="{StaticResource Panel}" CornerRadius="24" Padding="28" Margin="28" MaxWidth="440" VerticalAlignment="Center" Visibility="Collapsed">
                 <StackPanel>
                     <TextBlock x:Name="AskTitle" FontFamily="{StaticResource Display}" FontSize="26" FontWeight="Bold" TextWrapping="Wrap"/>
@@ -71,7 +45,8 @@
                     <Border Background="White" Padding="18" Margin="0,20,0,14" HorizontalAlignment="Center" CornerRadius="16"><Image x:Name="Code" Width="232" Height="232" RenderOptions.BitmapScalingMode="NearestNeighbor" AutomationProperties.Name="QR code with the link for your phone"/></Border>
                     <TextBox x:Name="Link" IsReadOnly="True" TextWrapping="Wrap" Background="Transparent" BorderThickness="0" Foreground="{StaticResource Soft}" FontSize="13" TextAlignment="Center" AutomationProperties.Name="Link for your phone"/>
                     <TextBlock x:Name="PhoneNote" Margin="0,16,0,8" TextWrapping="Wrap" TextAlignment="Center" LineHeight="22"/>
-                    <TextBlock Foreground="{StaticResource Soft}" FontSize="13" Margin="0,0,0,22" TextWrapping="Wrap" TextAlignment="Center" Text="Anyone with this link can do the same until you close it."/>
+                    <CheckBox x:Name="KeepBox" HorizontalAlignment="Center" Margin="0,8,0,6" Foreground="{StaticResource Ink}" Content="Remember my phone, so I scan only once" Checked="Keep_Changed" Unchecked="Keep_Changed"/>
+                    <TextBlock x:Name="KeepNote" Foreground="{StaticResource Soft}" FontSize="13" Margin="0,0,0,20" TextWrapping="Wrap" TextAlignment="Center"/>
                     <Button Style="{StaticResource Main}" x:Name="PhoneCloseButton" Content="Close the link" Click="PhoneClose_Click"/>
                 </StackPanel>
             </Border>

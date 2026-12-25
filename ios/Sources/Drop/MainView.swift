@@ -13,19 +13,16 @@ struct MainView: View {
     @State private var newName = ""
 
     var body: some View {
-        GeometryReader { g in
+        ZStack {
+            PondView().ignoresSafeArea()
             VStack(spacing: 0) {
-                Falling(flight: m.flight, height: g.size.height + 120, landed: m.settle) {
-                    Button { m.pressBall() } label: { drop }.buttonStyle(Press()).disabled(m.busy)
-                }.frame(maxWidth: .infinity, maxHeight: .infinity).padding(.horizontal, 60).padding(.vertical, 16).zIndex(1)
-                words.frame(minHeight: 118, alignment: .top).padding(.horizontal, 24)
-                if !m.busy && !m.peers.isEmpty { computers }
+                words.padding(.horizontal, 28).padding(.top, 10)
+                Spacer(minLength: 0).allowsHitTesting(false)
                 Button { m.refresh(); showInbox = true } label: {
-                    Label(m.inbox.isEmpty ? "Received files" : "Received files (\(m.inbox.count))", systemImage: "folder").frame(maxWidth: .infinity, minHeight: 50)
-                }.background(Color.raised, in: .rect(cornerRadius: 14)).padding(.horizontal, 24).padding(.bottom, 12)
-            }.frame(width: g.size.width, height: g.size.height).animation(.spring(duration: 0.45), value: m.peers)
+                    Label { Text(m.inbox.isEmpty ? "Received files" : "Received files (\(m.inbox.count))") } icon: { Image(systemName: "folder").foregroundStyle(Color.light) }.font(.subheadline.weight(.semibold)).frame(minWidth: 160, minHeight: 48).contentShape(.rect)
+                }.buttonStyle(Press()).padding(.bottom, 8)
+            }.shadow(color: .black.opacity(0.55), radius: 2, y: 1)
         }
-        .background(Color.ground.ignoresSafeArea())
         .foregroundStyle(Color.ink)
         .confirmationDialog("What do you want to send?", isPresented: $m.choosing, titleVisibility: .visible) { Button("Photos and videos") { pickPhotos = true }; Button("Files") { pickFiles = true } }
         .photosPicker(isPresented: $pickPhotos, selection: $photos, maxSelectionCount: 200, preferredItemEncoding: .current)
@@ -36,51 +33,21 @@ struct MainView: View {
         .alert("This phone's name", isPresented: $naming) { TextField("Name", text: $newName); Button("Save") { m.rename(newName) }; Button("Cancel", role: .cancel) {} } message: { Text("Computers see this name.") }
     }
 
-    private var drop: some View {
-        switch m.ball {
-        case .idle: DropView(title: "Drop", sub: "Choose files", level: 0.835)
-        case .ready(let n): DropView(title: count(n), sub: "Add more", level: 0.835)
-        case .waiting: DropView(title: "", sub: "", level: nil)
-        case .moving: DropView(title: "", sub: "", level: m.progress)
-        case .done: DropView(title: "\u{2713}", sub: m.flight?.arriving == true ? "Got it" : "Sent", level: 1)
-        }
-    }
-
-    /// Every computer that has Drop open gets a row.
-    private var computers: some View {
-        ScrollView {
-            VStack(spacing: 8) {
-                ForEach(m.peers) { p in
-                    Button { m.press(p) } label: {
-                        HStack(spacing: 14) {
-                            Image(systemName: "laptopcomputer").font(.title3).foregroundStyle(Color.light)
-                            Text(p.name).font(.body.weight(.semibold)).lineLimit(1).truncationMode(.middle)
-                            Spacer(minLength: 8)
-                            Text("Send").font(.subheadline.weight(.semibold)).foregroundStyle(Color.onWarm).padding(.horizontal, 18).padding(.vertical, 9).background(Color.warm, in: .rect(cornerRadius: 11))
-                        }.padding(.leading, 18).padding(.trailing, 14).frame(minHeight: 62).background(Color.raised, in: .rect(cornerRadius: 16))
-                    }.buttonStyle(Press()).accessibilityLabel("Send to \(p.name)")
-                }
-            }.padding(.horizontal, 24)
-        }.scrollBounceBehavior(.basedOnSize).frame(height: min(CGFloat(m.peers.count) * 70 - 8, 202)).padding(.bottom, 12).transition(.opacity)
-    }
-
-    private static let heading = Font.system(.title3, design: .rounded).weight(.bold)
-    @ViewBuilder private var words: some View {
-        VStack(spacing: 5) {
-            if m.ball == .moving { Text("\(Int(m.progress * 100))%").font(.system(size: 54, weight: .bold, design: .rounded)).monospacedDigit() }
-            if let n = m.note {
-                Text(n.text).font(Self.heading).multilineTextAlignment(.center); if !n.hint.isEmpty { Text(n.hint).font(.subheadline).foregroundStyle(Color.soft).multilineTextAlignment(.center).monospacedDigit() }
-            } else if !m.files.isEmpty {
-                Text(m.files.count == 1 ? m.files[0].lastPathComponent : "\(count(m.files.count)) ready").font(Self.heading).lineLimit(1).truncationMode(.middle)
-                Text(m.peers.isEmpty ? "No computer found yet." : "Now tap a computer.").font(.subheadline).foregroundStyle(Color.soft)
-            } else {
-                Text(m.peers.isEmpty ? "Looking for computers" : "Choose files, then a computer").font(Self.heading)
-                if m.peers.isEmpty { Text("Open Drop on a computer on the same Wi-Fi.").font(.subheadline).foregroundStyle(Color.soft) }
-            }
+    /// What is going on, in one quiet line.
+    private var words: some View {
+        VStack(spacing: 3) {
+            if let n = m.note { line(n.text, m.receiving ? "\(Int(m.progress * 100))%, \(n.hint)" : n.hint) }
+            else if !m.files.isEmpty { line(m.files.count == 1 ? m.files[0].lastPathComponent : "\(count(m.files.count)) ready", m.peers.isEmpty ? "No computer found yet. Open Drop on one." : "Now tap where it should go.") }
+            else if m.peers.isEmpty { line("Looking for computers", "Open Drop on a computer on the same Wi-Fi.") }
+            else { line("What would you like to send?", "Tap the drop.") }
             if let c = m.cancel { quiet("Cancel") { c.stop() } }
             else if m.ball == .done || !m.files.isEmpty { quiet("Clear") { m.clear() } }
             else if !m.busy { quiet("Computers see “\(m.name)”") { newName = m.name; naming = true } }
         }.accessibilityElement(children: .contain)
+    }
+    @ViewBuilder private func line(_ a: String, _ b: String) -> some View {
+        Text(a).font(.headline).lineLimit(2).truncationMode(.middle).multilineTextAlignment(.center)
+        if !b.isEmpty { Text(b).font(.subheadline).foregroundStyle(Color.soft).multilineTextAlignment(.center).monospacedDigit() }
     }
     private func quiet(_ t: String, _ f: @escaping () -> Void) -> some View { Button(t, action: f).font(.subheadline.weight(.semibold)).foregroundStyle(Color.light).frame(minHeight: 44) }
 }

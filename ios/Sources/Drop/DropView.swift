@@ -2,123 +2,87 @@ import SwiftUI
 
 extension Color {
     init(_ hex: UInt32) { self.init(red: Double(hex >> 16 & 255) / 255, green: Double(hex >> 8 & 255) / 255, blue: Double(hex & 255) / 255) }
-    static let ink = Color(0xF2F7E9), soft = Color(0xA9C9BF), ground = Color(0x0D2B2A), panel = Color(0x143837), raised = Color(0x1B4A47), empty = Color(0x1D504D)
-    static let warm = Color(0xFF8A5C), onWarm = Color(0x32110A), light = Color(0xFFC3A0)
+    static let ink = Color(0xFBFFF0), soft = Color(0xD5ECE2), panel = Color(0x173450), raised = Color(0x1E4766)
+    static let warm = Color(0xFFA676), onWarm = Color(0x3A140C), light = Color(0xFFCF92)
 }
 
-/// The outline of the drop, drawn in a 240 x 310 box.
-struct DropShape: Shape {
-    func path(in r: CGRect) -> Path {
-        let k = min(r.width / 240, r.height / 310), dx = r.midX - 120 * k, dy = r.midY - 155 * k
-        func at(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: dx + x * k, y: dy + y * k) }
-        var p = Path()
-        p.move(to: at(120, 6)); p.addCurve(to: at(222, 196), control1: at(142, 62), control2: at(222, 118))
-        p.addArc(center: at(120, 196), radius: 102 * k, startAngle: .degrees(0), endAngle: .degrees(180), clockwise: false)
-        p.addCurve(to: at(120, 6), control1: at(18, 118), control2: at(98, 62)); p.closeSubpath()
-        return p
-    }
-}
-
-/// The empty part above the liquid, with a wavy lower edge.
-struct Air: Shape {
-    var level: Double, phase: Double
-    var animatableData: Double { get { level } set { level = newValue } }
-    func path(in r: CGRect) -> Path {
-        let k = r.height / 310, y = level >= 1 ? -14 * k : (300 - 296 * level) * k
-        var p = Path(); p.move(to: CGPoint(x: r.minX, y: -20 * k)); p.addLine(to: CGPoint(x: r.maxX, y: -20 * k))
-        for i in stride(from: 24, through: 0, by: -1) {
-            let t = Double(i) / 24; p.addLine(to: CGPoint(x: r.minX + r.width * t, y: y + sin((t + phase) * 2 * .pi) * 7 * k))
-        }
-        p.closeSubpath(); return p
-    }
-}
-
-/// The drop. It is full to `level`; without a level it is waiting, and a little liquid sloshes at the bottom.
-struct DropView: View {
-    let title: String, sub: String, level: Double?
-    @Environment(\.accessibilityReduceMotion) private var still
-    var body: some View {
-        GeometryReader { g in
-            let k = min(g.size.width / 240, g.size.height / 310)
-            ZStack {
-                LinearGradient(stops: [.init(color: Color(0xFFD9A0), location: 0), .init(color: .warm, location: 0.45), .init(color: Color(0xD83F6B), location: 1)], startPoint: .init(x: 0.2, y: 0), endPoint: .init(x: 0.7, y: 1))
-                RadialGradient(colors: [Color(0xFFF0C2).opacity(0.95), Color(0xFFB37A).opacity(0)], center: .init(x: 0.66, y: 0.84), startRadius: 0, endRadius: 115 * k)
-                TimelineView(.animation(paused: still)) { t in
-                    let s = still ? 0 : t.date.timeIntervalSinceReferenceDate
-                    Air(level: level ?? 0.15 + 0.05 * sin(s * 2.8), phase: (s / 7).truncatingRemainder(dividingBy: 1)).fill(Color.empty)
-                }
-                Path { p in p.move(to: CGPoint(x: 56 * k, y: 150 * k)); p.addCurve(to: CGPoint(x: 92 * k, y: 94 * k), control1: CGPoint(x: 62 * k, y: 126 * k), control2: CGPoint(x: 77 * k, y: 108 * k)) }
-                    .stroke(.white.opacity(0.85), style: .init(lineWidth: 11 * k, lineCap: .round))
-                VStack(spacing: 0) {
-                    Text(title).font(.system(size: 50 * k, weight: .bold, design: .rounded)).minimumScaleFactor(0.5)
-                    Text(sub).font(.system(size: max(14, 17 * k), weight: .semibold))
-                }.lineLimit(1).foregroundStyle(Color.onWarm).frame(width: 180 * k).offset(y: 40 * k)
-            }
-            .frame(width: 240 * k, height: 310 * k).clipShape(DropShape()).contentShape(DropShape()).position(x: g.size.width / 2, y: g.size.height / 2)
-        }.aspectRatio(240 / 310, contentMode: .fit)
-    }
-}
-
-/// A file has just left or arrived: the drop falls out at the bottom, or in from the top.
+/// A file has just left or arrived: the drop leaves through the water, or falls in from the sky.
 struct Flight: Equatable { let arriving: Bool, id: Int }
 
-/// Moves the drop for each new flight. `landed` runs when it is over.
-struct Falling<Content: View>: View {
-    let flight: Flight?, height: CGFloat, landed: () -> Void
-    @ViewBuilder let content: Content
+/// The pond with the drop and the computers on it. Words and buttons ride on what the pond has just drawn.
+struct PondView: View {
+    @EnvironmentObject var m: Model
     @Environment(\.accessibilityReduceMotion) private var still
-    @State private var wide: CGFloat = 1
-    @State private var tall: CGFloat = 1
-    @State private var fall: CGFloat = 0
-    @State private var hold = UnitPoint.bottom
-    @State private var splash = 0
+    @State private var pond = Pond(hour: ProcessInfo.processInfo.environment["DROP_TIME"])
+    @State private var landed = 0
 
     var body: some View {
-        content.scaleEffect(x: wide, y: tall, anchor: hold).offset(y: fall)
-            .overlay(alignment: .bottom) { if splash > 0 { Splash().id(splash) } }
-            .task(id: flight) {
-                guard let f = flight else { return }
-                if still { try? await Task.sleep(for: .seconds(1.8)) } else if f.arriving { await fallIn() } else { await fallOut() }
-                wide = 1; tall = 1; fall = 0
-                if !Task.isCancelled { landed() }
+        GeometryReader { g in
+            TimelineView(.animation(minimumInterval: 1 / 30, paused: still)) { t in
+                let image = draw(t.date, g.size)
+                ZStack(alignment: .topLeading) {
+                    if let image { Image(decorative: image, scale: 1).resizable().interpolation(.none).frame(width: g.size.width, height: g.size.height).gesture(DragGesture(minimumDistance: 0).onChanged { pond.touch($0.location, press: $0.translation == .zero) }) }
+                    if !m.busy { ForEach(Array(m.peers.prefix(Self.most))) { lantern($0) } }
+                    drop
+                }
             }
-    }
-    private func go(_ a: Animation, _ ms: Int, _ f: () -> Void) async { withAnimation(a, f); try? await Task.sleep(for: .milliseconds(ms)) }
-
-    private func fallOut() async {
-        try? await Task.sleep(for: .milliseconds(450)); hold = .top
-        await go(.easeInOut(duration: 0.26), 260) { wide = 0.9; tall = 1.12 }
-        await go(.timingCurve(0.5, 0, 0.9, 0.6, duration: 0.52), 1020) { fall = height }
-        wide = 0; tall = 0; fall = 0; if !Task.isCancelled { landed() }
-        await go(.spring(duration: 0.5, bounce: 0.35), 600) { wide = 1; tall = 1 }
-    }
-    // It starts late, so the drop has left the other screen first.
-    private func fallIn() async {
-        hold = .bottom
-        await go(.easeIn(duration: 0.2), 1050) { wide = 0; tall = 0 }
-        fall = -height; wide = 0.88; tall = 1.14; try? await Task.sleep(for: .milliseconds(20))
-        await go(.timingCurve(0.5, 0, 0.9, 0.6, duration: 0.46), 460) { fall = 0 }
-        if !Task.isCancelled { splash += 1 }
-        await go(.easeOut(duration: 0.09), 90) { wide = 1.2; tall = 0.74 }
-        await go(.spring(duration: 0.4, bounce: 0.6), 1500) { wide = 1; tall = 1 }
-    }
-}
-
-/// Little drops jump away from where the big one landed.
-struct Splash: View {
-    @State private var t = 0.0
-    private let dots = (0..<14).map { i in (side: i % 2 == 0 ? 1.0 : -1.0, far: Double.random(in: 50...160), high: Double.random(in: 30...115), size: Double.random(in: 5...14)) }
-    var body: some View {
-        ZStack {
-            ForEach(dots.indices, id: \.self) { i in
-                let d = dots[i]
-                Circle().fill(i % 3 == 0 ? Color.light : .warm).frame(width: d.size, height: d.size).modifier(Hop(t: t, side: d.side, far: d.far, high: d.high))
+        }
+        .onChange(of: m.receiving) { _, on in if still { return }; if on { pond.out() } else if m.ball != .done { pond.next(fallsIn: false, delay: 0.3) {} } }
+        .task(id: m.flight) {
+            guard let f = m.flight else { return }
+            if still { landed = f.id; try? await Task.sleep(for: .seconds(1.8)); if !Task.isCancelled { m.settle() }; return }
+            if f.arriving {
+                pond.next(fallsIn: true, delay: 0.5) { landed = f.id }   // late, so it has left the other screen first
+                try? await Task.sleep(for: .seconds(5.2)); if !Task.isCancelled { landed = f.id; m.settle() }
+            } else {
+                try? await Task.sleep(for: .milliseconds(450)); if !Task.isCancelled { pond.next(fallsIn: false, delay: 0.7) { m.settle() } }
             }
-        }.frame(width: 1, height: 1).allowsHitTesting(false).accessibilityHidden(true).onAppear { withAnimation(.linear(duration: 0.65)) { t = 1 } }
+        }
+    }
+
+    private static let most = 8
+
+    /// Tells the pond what is going on, and gets the picture.
+    private func draw(_ now: Date, _ size: CGSize) -> CGImage? {
+        let peers = m.busy ? [] : Array(m.peers.prefix(Self.most)), across = min(3, max(1, peers.count)), rows = (peers.count + across - 1) / across
+        pond.dropHeight = min(216, Double(size.height) * 0.28); pond.sloshing = m.ball == .waiting
+        pond.level = m.ball == .done ? 1 : m.ball == .moving && (still || !m.receiving) ? m.progress : 0.95
+        let step = min(150, (Double(size.width) - 16) / Double(across)), first = Double(size.height) * pond.seaAt + (rows > 1 ? 92 : 180), old = pond.lanterns; pond.lanterns = [:]
+        for (i, p) in peers.enumerated() {
+            let row = i / across, n = min(across, peers.count - row * across), x = Double(size.width) / 2 + (Double(i % across) - Double(n - 1) / 2) * step
+            pond.lanterns[p.id] = Pond.Lantern(x: x, y: first + Double(row) * 112, lit: !m.files.isEmpty, glow: old[p.id]?.glow ?? 0, bob: 0)
+        }
+        return pond.picture(at: now, size: size, still: still)
+    }
+
+    private func lantern(_ p: Peer) -> some View {
+        let l = pond.lanterns[p.id] ?? Pond.Lantern(x: 0, y: 0, lit: false, glow: 0, bob: 0)
+        return Button { m.press(p) } label: {
+            Text(p.name).font(.subheadline.weight(.semibold)).lineLimit(1).truncationMode(.middle).shadow(color: .black.opacity(0.7), radius: 2, y: 1).frame(width: 116, height: 116, alignment: .bottom).contentShape(.rect)
+        }.buttonStyle(Bare()).accessibilityLabel(m.files.isEmpty ? "\(p.name), choose files first" : "Send to \(p.name)").position(x: l.x, y: l.y + l.bob - 20)
+    }
+
+    private var drop: some View {
+        let (title, sub) = said, w = pond.words, low = m.ball == .moving && m.progress < 0.4
+        return Button { m.pressBall() } label: {
+            VStack(spacing: 0) {
+                Text(title).font(.system(size: 38, weight: .bold, design: .rounded)).monospacedDigit().minimumScaleFactor(0.5)
+                Text(sub).font(.system(size: 15, weight: .semibold))
+            }.lineLimit(1).foregroundStyle(low ? Color.ink : .onWarm).scaleEffect(x: w.sx, y: w.sy).opacity(w.opacity)
+                .frame(width: 146, height: 200, alignment: .center).contentShape(.rect(cornerRadius: 73))
+        }.buttonStyle(Bare()).disabled(m.busy).position(x: w.x, y: w.y)
+    }
+
+    private var said: (String, String) {
+        switch m.ball {
+        case .idle: ("Drop", "Choose files")
+        case .ready(let n): (count(n), "Add more")
+        case .waiting: ("", "")
+        case .moving: m.receiving && !still ? ("", "") : ("\(Int(m.progress * 100))%", "")
+        case .done: m.flight?.arriving == true ? (landed == m.flight?.id ? ("\u{2713}", "Got it") : ("", "")) : ("\u{2713}", "Sent")
+        }
     }
 }
-struct Hop: ViewModifier, Animatable {
-    var t: Double, side: Double, far: Double, high: Double
-    var animatableData: Double { get { t } set { t = newValue } }
-    func body(content: Content) -> some View { content.offset(x: side * (22 + far * t), y: -high * 4 * t * (1 - t)).opacity(t < 0.5 ? 1 : 2 - 2 * t) }
-}
+
+/// No look of its own, also not while it is switched off: the pond draws it.
+struct Bare: ButtonStyle { func makeBody(configuration c: Configuration) -> some View { c.label } }

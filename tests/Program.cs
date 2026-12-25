@@ -119,6 +119,20 @@ await Test("phone page: send, download, and nothing without the key", async () =
     using var c = new HttpRequestMessage(HttpMethod.Post, p.Url + "/put?name=x") { Content = new StreamContent(new MemoryStream(new byte[5])) }; c.Headers.TransferEncodingChunked = true; Is((int)(await web.SendAsync(c)).StatusCode == 411, "no size"); p.Dispose(); await Task.Delay(100);
     try { await web.GetAsync(p.Url); Is(false, "still open"); } catch (HttpRequestException) { }
 });
+await Test("phone page: pictures are shown, and a kept link comes back", async () =>
+{
+    string a = Dir(); var pic = Make(a, "sea.JPG", 90_000); var other = Make(a, "page.html", 500); var kept = PhoneLink.NewKey(); using var web = new HttpClient(); string first;
+    using (var p = new PhoneLink { Inbox = new Inbox(Dir()), Kept = kept })
+    {
+        int shown = 0, given = 0; p.Shown += _ => shown++; p.Given += _ => given++; p.Share([pic, other]); p.Start(); first = p.Url; Is(first.EndsWith("/" + kept), "key");
+        var page = await web.GetStringAsync(p.Url); Is(!page.Contains('%' + "KEY%") && !page.Contains("%POND%") && page.Contains("class Pond"), "page parts");
+        var list = await web.GetStringAsync(p.Url + "/list"); Is(list.Contains("\"pic\":true") && list.Contains("\"pic\":false"), "list");
+        for (int i = 0; i < 2; i++) { using var x = await web.GetAsync(p.Url + "/get/0?show"); Is(x.Content.Headers.ContentType!.MediaType == "image/jpeg" && x.Content.Headers.ContentDisposition == null && (await x.Content.ReadAsByteArrayAsync()).SequenceEqual(File.ReadAllBytes(pic)), "picture"); }
+        using var y = await web.GetAsync(p.Url + "/get/1?show"); Is(y.Content.Headers.ContentType!.MediaType == "application/octet-stream" && y.Content.Headers.ContentDisposition != null, "a web page must never be shown");
+        await y.Content.ReadAsByteArrayAsync(); await Task.Delay(100); Is(shown == 1 && given == 1, "told once"); Is((await web.GetAsync(p.Url + "/icon")).IsSuccessStatusCode, "icon");
+    }
+    using var again = new PhoneLink { Inbox = new Inbox(Dir()), Kept = kept }; again.Start(); Is(again.Url.EndsWith("/" + kept) && (await web.GetAsync(again.Url)).IsSuccessStatusCode, "kept link");
+});
 await Test("the QR code reads back as the same text", () =>
 {
     // A reader written separately from the encoder: format bits from the published table, then unmask, error check and text.

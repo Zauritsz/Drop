@@ -4,10 +4,10 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Interop;
-using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using Drop.Shared;
 using Path = System.IO.Path;
@@ -27,20 +27,21 @@ public partial class MainWindow : Window
     static readonly string Me = Environment.GetEnvironmentVariable("DROP_NAME") is { Length: > 0 } n ? n : Environment.MachineName;
     long lastTick;
     Action? action;
-    static bool Moves => SystemParameters.ClientAreaAnimation;
-    // The one short fall when a file arrives also plays with Windows' animations off, since many people switch those off for speed. DROP_STILL=1 stops it.
-    static bool Falls => Environment.GetEnvironmentVariable("DROP_STILL") != "1";
+    // The water always moves here, also with Windows' animations off, since many people switch those off for speed. DROP_STILL=1 stops all movement.
+    static bool Still => Environment.GetEnvironmentVariable("DROP_STILL") == "1";
 
     public MainWindow()
     {
-        InitializeComponent();
+        InitializeComponent(); ShowBall();
         transfer = new Transfer { Inbox = inbox, Ask = AskUser };
         transfer.Receiving += p => Show(p, "Receiving", false);
         transfer.Received += (files, from) => Dispatcher.InvokeAsync(() => Got(files, from));
         transfer.ReceiveFailed += why => Dispatcher.InvokeAsync(() => Done("The transfer stopped", why));
-        SourceInitialized += (_, _) => DarkFrame(); Loaded += (_, _) => { Drift(); Begin(); };
+        SourceInitialized += (_, _) => DarkFrame(); Loaded += (_, _) => { Begin(); if (KeptKey() != null) OpenLink(); };
+        Pond.Still = Still; Pond.Drawn += Place; Scene.SizeChanged += (_, e) => { Pond.Size(e.NewSize.Width, e.NewSize.Height); Arrange(); };
+        void Pace() => Pond.Pace(WindowState != WindowState.Minimized, IsActive); StateChanged += (_, _) => Pace(); Activated += (_, _) => Pace(); Deactivated += (_, _) => Pace(); Loaded += (_, _) => Pace();
         Closed += (_, _) => { sending?.Cancel(); phone?.Dispose(); discovery?.Dispose(); transfer.Dispose(); zips?.Dispose(); };
-        PreviewKeyDown += (_, e) => { if (e.Key != Key.Escape || answer != null) return; if (phone != null) ClosePhone(); };
+        PreviewKeyDown += (_, e) => { if (e.Key != Key.Escape || answer != null) return; if (PhoneOpen) ClosePhone(); };
     }
 
     void Begin()
@@ -67,12 +68,12 @@ public partial class MainWindow : Window
     void Window_DragOver(object s, DragEventArgs e)
     {
         e.Handled = true; e.Effects = HasFiles(e) && sending == null && answer == null ? DragDropEffects.Copy : DragDropEffects.None;
-        if (e.Effects != DragDropEffects.None) { Swell(1.1); BallText("Let go", "to choose"); }
+        if (e.Effects != DragDropEffects.None) { Pond.Swell = 1.08; BallText("Let go", "to choose"); }
     }
 
-    void Window_DragLeave(object s, DragEventArgs e) { Swell(1); ShowBall(); }
+    void Window_DragLeave(object s, DragEventArgs e) { Pond.Swell = 1; ShowBall(); }
 
-    void Window_Drop(object s, DragEventArgs e) { Swell(1); ShowBall(); if (sending == null && answer == null && e.Data.GetData(DataFormats.FileDrop) is string[] p) _ = Choose(p); }
+    void Window_Drop(object s, DragEventArgs e) { Pond.Swell = 1; ShowBall(); if (sending == null && answer == null && e.Data.GetData(DataFormats.FileDrop) is string[] p) _ = Choose(p); }
 
     async Task<bool> Choose(string[] paths)
     {
@@ -93,7 +94,7 @@ public partial class MainWindow : Window
         }
         if (files.Count == 0) { packed.Dispose(); ShowBall(); Say("Nothing to send", "That file or folder is no longer there."); return false; }
         var old = zips; zips = packed; chosen = files; phone?.Share(chosen); old?.Dispose(); ShowBall(); ShowPeers();
-        Say(files.Count == 1 ? Path.GetFileName(files[0]) : $"{Count(files.Count)} ready", (discovery?.Peers.Count > 0 ? "Now pick a computer." : "No computer found yet. You can use a phone."), "Clear", Clear);
+        Say(files.Count == 1 ? Path.GetFileName(files[0]) : $"{Count(files.Count)} ready", (discovery?.Peers.Count > 0 ? "Now tap where it should go." : "Tap your phone to send it there."), "Clear", Clear);
         return true;
     }
 
@@ -101,36 +102,63 @@ public partial class MainWindow : Window
 
     void Idle()
     {
-        if (discovery?.Peers.Count > 0) Say("Choose files, then a computer", $"Others see you as {Me}.");
-        else Say("Looking for computers", $"Open Drop on another computer on this network. It sees you as {Me}.");
+        if (discovery?.Peers.Count > 0) Say("What would you like to send?", $"Tap the drop or drag files in. Others see you as {Me}.");
+        else Say("What would you like to send?", "Tap the drop, or drag files in.");
         idle = true;
     }
     bool idle;
 
-    // Every computer that has Drop open gets a row. The list makes way while something is on its way.
+    // Your phone and every computer that has Drop open float on the water. They light up when there is something to send.
+    readonly List<(Button Face, Lantern Light)> floats = [];
     void ShowPeers()
     {
-        var peers = discovery?.Peers ?? []; PeerList.Children.Clear();
-        foreach (var p in peers) PeerList.Children.Add(Device(p));
-        PeerScroll.Visibility = peers.Count > 0 && sending == null && !receiving ? Visibility.Visible : Visibility.Collapsed;
-        if (idle || Status.Text == "") Idle();
+        var peers = discovery?.Peers ?? []; bool busy = sending != null || receiving, ready = chosen.Count > 0;
+        PeerList.Children.Clear(); floats.Clear(); PeerList.Visibility = busy ? Visibility.Collapsed : Visibility.Visible; Pond.Lanterns = [];
+        if (!busy)
+        {
+            Float("Your phone", true, ready, ready ? "Send to your phone" : "Connect your phone", () => Phone_Click(this, new()), p => _ = ChooseThen(p, () => Phone_Click(this, new())));
+            foreach (var p in peers.Take(Most - 1)) Float(p.Name, false, ready, ready ? "Send to " + p.Name : p.Name + ", choose files first", () => { if (chosen.Count == 0) Choose_Click(this, new()); else _ = Send(p); }, f => _ = ChooseAndSend(f, p));
+        }
+        Arrange(); Pond.Refresh(); if (idle || Status.Text == "") Idle();
     }
+    const int Most = 8;
 
-    Button Device(Peer p)
+    void Float(string name, bool isPhone, bool lit, string says, Action press, Action<string[]> dropped)
     {
-        var row = new Grid(); foreach (var w in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) row.ColumnDefinitions.Add(new() { Width = w });
-        void Put(UIElement e, int at) { Grid.SetColumn(e, at); row.Children.Add(e); }
-        Put(new TextBlock { Text = "\uE7F8", FontFamily = (FontFamily)FindResource("Icons"), FontSize = 24, VerticalAlignment = VerticalAlignment.Center, Foreground = (Brush)FindResource("Light") }, 0);
-        Put(new TextBlock { Text = p.Name, FontSize = 17, FontWeight = FontWeights.SemiBold, Margin = new(16, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis }, 1);
-        if (chosen.Count > 0) Put(new Border { Background = (Brush)FindResource("Warm"), CornerRadius = new(11), Padding = new(18, 8, 18, 9), Child = new TextBlock { Text = "Send", FontWeight = FontWeights.SemiBold, Foreground = (Brush)FindResource("OnWarm") } }, 2);
-        var b = new Button { Style = (Style)FindResource("Device"), Content = row, ToolTip = p.Name };
-        AutomationProperties.SetName(b, chosen.Count > 0 ? "Send to " + p.Name : p.Name + ", choose files first");
-        b.Click += (_, _) => { if (chosen.Count == 0) Choose_Click(b, new()); else _ = Send(p); };
-        b.DragOver += (_, e) => { e.Handled = true; e.Effects = HasFiles(e) && sending == null ? DragDropEffects.Copy : DragDropEffects.None; if (e.Effects != DragDropEffects.None) Say("Send to " + p.Name, "Let go to send."); };
-        b.Drop += (_, e) => { e.Handled = true; Swell(1); if (sending == null && e.Data.GetData(DataFormats.FileDrop) is string[] f) _ = ChooseAndSend(f, p); };
-        return b;
+        var label = new TextBlock { Text = name, FontSize = 14.5, FontWeight = FontWeights.SemiBold, TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Bottom, Effect = (System.Windows.Media.Effects.Effect)FindResource("Legible") };
+        var b = new Button { Style = (Style)FindResource("Float"), Content = label, Width = 116, Height = 126, ToolTip = name, AllowDrop = true }; AutomationProperties.SetName(b, says);
+        b.Click += (_, _) => press();
+        b.DragOver += (_, e) => { e.Handled = true; e.Effects = HasFiles(e) && sending == null ? DragDropEffects.Copy : DragDropEffects.None; if (e.Effects != DragDropEffects.None) Say(isPhone ? "Send to your phone" : "Send to " + name, "Let go to send."); };
+        b.Drop += (_, e) => { e.Handled = true; Pond.Swell = 1; if (sending == null && e.Data.GetData(DataFormats.FileDrop) is string[] f) dropped(f); };
+        var l = new Lantern { Phone = isPhone, Lit = lit, Glow = floats.Count < lights.Count ? lights[floats.Count] : 0 }; floats.Add((b, l)); PeerList.Children.Add(b); Pond.Lanterns.Add(l);
+    }
+    List<double> lights = [];
+
+    // Up to four next to each other, then a second row.
+    void Arrange()
+    {
+        double wide = Scene.ActualWidth, high = Scene.ActualHeight; int n = floats.Count; if (n == 0 || wide == 0) return; int across = Math.Min(n, Math.Max(3, Math.Min(4, (int)(wide / 116))));
+        int rows = (n + across - 1) / across; double step = Math.Min(170, (wide - 24) / across), first = Pond.SeaTop + (rows > 1 ? 92 : Math.Min(190, (high - Pond.SeaTop) * .52));
+        for (int i = 0; i < n; i++)
+        {
+            int row = i / across, inRow = Math.Min(across, n - row * across); var (b, l) = floats[i];
+            l.X = wide / 2 + (i % across - (inRow - 1) / 2.0) * step; l.Y = first + row * 112; b.Width = Math.Min(130, step - 4); Canvas.SetLeft(b, l.X - b.Width / 2);
+        }
+        Place();
     }
 
+    // Keeps the words and buttons on what the pond has just drawn.
+    void Place()
+    {
+        var w = Pond.Words; Canvas.SetLeft(DropButton, w.X - DropButton.Width / 2); Canvas.SetTop(DropButton, w.Y - 128);
+        BallWords.RenderTransform = new ScaleTransform(w.Sx, w.Sy); BallWords.Opacity = w.Opacity; lights = floats.Select(f => f.Light.Glow).ToList();
+        foreach (var (b, l) in floats) Canvas.SetTop(b, l.Y + l.Bob - 84);
+    }
+
+    void Scene_Move(object s, MouseEventArgs e) => Pond.Touch(e.GetPosition(Scene), false);
+    void Scene_Down(object s, MouseButtonEventArgs e) => Pond.Touch(e.GetPosition(Scene), true);
+
+    async Task ChooseThen(string[] paths, Action then) { if (await Choose(paths)) then(); }
     async Task ChooseAndSend(string[] paths, Peer p) { if (await Choose(paths)) await Send(p); }
 
     async Task Send(Peer p)
@@ -143,7 +171,7 @@ public partial class MainWindow : Window
         catch (Exception e) when (e is InvalidOperationException or IOException or UnauthorizedAccessException) { end = ("Not sent", e.Message); }
         sending.Dispose(); sending = null; ShowPeers(); Done(end.Item1, end.Item2);
         if (chosen.Count > 0) Action("Clear", Clear);
-        if (sent) await FallOut();
+        if (sent) FallOut();
     }
 
     void Show(Progress p, string what, bool canCancel)
@@ -153,22 +181,22 @@ public partial class MainWindow : Window
         Dispatcher.InvokeAsync(() =>
         {
             if (canCancel && sending == null) return;
-            double part = p.Total == 0 ? 1 : (double)p.Done / p.Total; if (!canCancel && !receiving) { receiving = true; ShowPeers(); }
-            BallWords.Visibility = Visibility.Hidden; Fill(part); Percent.Visibility = Visibility.Visible; Percent.Text = $"{Math.Floor(part * 100)}%";
-            Say(what, $"{Net.Size(p.Done)} of {Net.Size(p.Total)}", canCancel ? "Cancel" : null, canCancel ? () => sending?.Cancel() : null);
+            double part = p.Total == 0 ? 1 : (double)p.Done / p.Total; if (!canCancel && !receiving) { receiving = true; ShowPeers(); Pond.Out(); }
+            Pond.Sloshing = false; if (canCancel) { BallText($"{Math.Floor(part * 100)}%", ""); Fill(part); }
+            Say(what, (canCancel ? "" : $"{Math.Floor(part * 100)}%, ") + $"{Net.Size(p.Done)} of {Net.Size(p.Total)}", canCancel ? "Cancel" : null, canCancel ? () => sending?.Cancel() : null);
         });
     }
 
     bool receiving;
     void Done(string text, string hint = "", string? button = null, Action? run = null)
     {
-        receiving = false; if (sending == null) { Waiting(false); ShowBall(); ShowPeers(); }
+        receiving = false; Waiting(false); if (sending == null) { if (Pond.Resting) ShowBall(); else Pond.Next(false, .3, ShowBall); ShowPeers(); }
         Say(text, hint, button, run);
     }
 
     void Got(IReadOnlyList<string> files, string from, bool land = true)
     {
-        Done($"Received {Count(files.Count)} from {from}", files.Count == 1 ? Path.GetFileName(files[0]) : "Saved in Downloads\\Drop.", "Show in folder", () => Reveal(files[0])); if (sending == null && land) _ = FallIn();
+        Done($"Received {Count(files.Count)} from {from}", files.Count == 1 ? Path.GetFileName(files[0]) : "Saved in Downloads\\Drop.", "Show in folder", () => Reveal(files[0])); if (sending == null && land) FallIn();
     }
 
     void Say(string text, string hint = "", string? button = null, Action? run = null) { idle = false; Status.Text = text; Hint.Text = hint; Action(button, run); }
@@ -194,7 +222,7 @@ public partial class MainWindow : Window
         {
             await Dispatcher.InvokeAsync(() =>
             {
-                answer = null; AskPanel.Visibility = Visibility.Collapsed; PhonePanel.Visibility = phone != null ? Visibility.Visible : Visibility.Collapsed; Cover.Visibility = PhonePanel.Visibility;
+                answer = null; AskPanel.Visibility = Visibility.Collapsed; PhonePanel.Visibility = PhoneOpen ? Visibility.Visible : Visibility.Collapsed; Cover.Visibility = PhonePanel.Visibility;
             });
         }
     }
@@ -225,20 +253,49 @@ public partial class MainWindow : Window
 
     // ---- phone
 
+    // The panel with the code is open. The link itself can also be on without it, for a phone that is remembered.
+    bool PhoneOpen;
+    static readonly string KeyFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Drop", "phone.key");
+    static string? KeptKey() { try { return File.ReadAllText(KeyFile) is { Length: 22 } k && k.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_') ? k : null; } catch (Exception x) when (x is IOException or UnauthorizedAccessException) { return null; } }
+
+    bool OpenLink()
+    {
+        phone?.Dispose(); phone = null; var p = new PhoneLink { Inbox = inbox, Kept = KeptKey() }; p.Share(chosen);
+        p.Receiving += x => Show(x, "Coming from your phone", false);
+        p.Received += (f, left) => Dispatcher.InvokeAsync(() => Got([f], "your phone", left == 0));
+        p.Given += f => Dispatcher.InvokeAsync(() => OnPhone($"Your phone has {Path.GetFileName(f)}", "It was saved from the page."));
+        p.Shown += f => Dispatcher.InvokeAsync(() => OnPhone(PhoneLink.Shows(chosen) is > 1 and var n ? $"Your phone shows {n} pictures" : $"Your phone shows {Path.GetFileName(f)}", chosen.Count > PhoneLink.Shows(chosen) ? "Hold a picture there to save it. Tap Save for the rest." : "Hold a picture there to save it to Photos."));
+        try { p.Start(); } catch (Exception x) when (x is InvalidOperationException or System.Net.Sockets.SocketException) { p.Dispose(); Say("The phone link can't start", x.Message); return false; }
+        phone = p; Link.Text = p.Url; Code.Source = Picture(Qr.Encode(p.Url)); return true;
+    }
+
+    // Something has reached the phone: the panel steps aside, so the drop can be seen leaving.
+    void OnPhone(string what, string hint) { if (sending != null || receiving) return; ClosePanel(); Done(what, hint, "Clear", Clear); FallOut(); }
+
     void Phone_Click(object s, RoutedEventArgs e)
     {
-        var p = new PhoneLink { Inbox = inbox }; p.Share(chosen);
-        p.Receiving += x => Show(x, "Receiving from your phone", false);
-        p.Received += (f, left) => Dispatcher.InvokeAsync(() => { Got([f], "your phone", left == 0); PhoneNote.Text = $"Received {Path.GetFileName(f)}"; });
-        p.Given += f => Dispatcher.InvokeAsync(() => { PhoneNote.Text = $"Your phone has {Path.GetFileName(f)}"; if (sending == null && !receiving) { Say($"Sent {Path.GetFileName(f)} to your phone"); _ = FallOut(); } });
-        try { p.Start(); } catch (Exception x) when (x is InvalidOperationException or System.Net.Sockets.SocketException) { p.Dispose(); Say("The phone link can't start", x.Message); return; }
-        phone = p; Link.Text = p.Url; Code.Source = Picture(Qr.Encode(p.Url));
-        PhoneNote.Text = "Use the same Wi-Fi. Your phone can send files here" + (chosen.Count > 0 ? $" and download {(chosen.Count == 1 ? "the file" : $"the {chosen.Count} files")} you chose." : ". To send something to it, choose files first.");
-        PhonePanel.Visibility = Cover.Visibility = Visibility.Visible; PhoneCloseButton.Focus();
+        if (phone == null && !OpenLink()) return;
+        PhoneNote.Text = chosen.Count > 0 ? $"{(chosen.Count == 1 ? "Your file is" : $"Your {chosen.Count} files are")} waiting on the page that opens." : "Your phone can send files here. To send something to it, choose files first.";
+        ShowKeep(); PhoneOpen = true; PhonePanel.Visibility = Cover.Visibility = Visibility.Visible; PhoneCloseButton.Focus();
+    }
+
+    void ShowKeep()
+    {
+        bool kept = KeptKey() != null; KeepBox.IsChecked = kept; PhoneCloseButton.Content = kept ? "Done" : "Close the link";
+        KeepNote.Text = kept ? "Bookmark the page on your phone. It works whenever Drop is open here, for anyone who has the link." : "Use the same Wi-Fi. Anyone with this link can do the same until you close it.";
+    }
+
+    void Keep_Changed(object s, RoutedEventArgs e)
+    {
+        if (KeepBox.IsChecked == (KeptKey() != null)) return;   // only showing how it is
+        try { if (KeepBox.IsChecked == true) { Directory.CreateDirectory(Path.GetDirectoryName(KeyFile)!); File.WriteAllText(KeyFile, PhoneLink.NewKey()); } else File.Delete(KeyFile); }
+        catch (Exception x) when (x is IOException or UnauthorizedAccessException) { KeepNote.Text = x.Message; return; }
+        if (OpenLink()) ShowKeep(); else ClosePanel();
     }
 
     void PhoneClose_Click(object s, RoutedEventArgs e) => ClosePhone();
-    void ClosePhone() { phone?.Dispose(); phone = null; PhonePanel.Visibility = Visibility.Collapsed; if (answer == null) Cover.Visibility = Visibility.Collapsed; }
+    void ClosePanel() { PhoneOpen = false; PhonePanel.Visibility = Visibility.Collapsed; if (answer == null) Cover.Visibility = Visibility.Collapsed; }
+    void ClosePhone() { ClosePanel(); if (KeptKey() == null) { phone?.Dispose(); phone = null; } }
 
     static BitmapSource Picture(bool[,] m)
     {
@@ -248,123 +305,33 @@ public partial class MainWindow : Window
 
     // ---- looks
 
+    // Dark words on the warm liquid, light ones while the drop is still nearly empty.
     void BallText(string main, string sub) { BallMain.Text = main; BallSub.Text = sub; BallWords.Visibility = Visibility.Visible; }
 
     void ShowBall()
     {
         if (sending != null) return;
-        Percent.Visibility = Visibility.Collapsed; Fill(Full);
-        if (chosen.Count == 0) BallText("Drop", "Choose files"); else BallText(Count(chosen.Count), Net.Size(chosen.Sum(f => File.Exists(f) ? new FileInfo(f).Length : 0)));
+        Fill(Full);
+        if (chosen.Count == 0) BallText("Drop", "Choose files");
+        else BallText(chosen.Count == 1 ? "1 file" : $"{chosen.Count} files", Net.Size(chosen.Sum(f => File.Exists(f) ? new FileInfo(f).Length : 0)));
     }
 
-    // ---- the drop falls out of this screen and into the other one
-
-    bool flying;
-
-    // Moves one value and waits until it is there.
-    static Task Go(System.Windows.Media.Animation.Animatable t, DependencyProperty p, double from, double to, int ms, IEasingFunction? how = null)
-    {
-        t.BeginAnimation(p, new DoubleAnimation(from, to, TimeSpan.FromMilliseconds(ms)) { EasingFunction = how }); return Task.Delay(ms);
-    }
-    static QuadraticEase Ease(EasingMode m) => new() { EasingMode = m };
-
-    // The link's panel steps aside while the drop falls, so it can be seen.
-    async Task Fly(Func<Task> how, string word)
-    {
-        if (flying) return;
-        if (!Falls) { await Tick(word); return; }
-        flying = true; Panel.SetZIndex(DropHost, 5); if (answer == null) Cover.Visibility = Visibility.Collapsed;
-        try { await how(); }
-        finally
-        {
-            Fall.BeginAnimation(TranslateTransform.YProperty, null); Squash.BeginAnimation(ScaleTransform.ScaleXProperty, null); Squash.BeginAnimation(ScaleTransform.ScaleYProperty, null);
-            DropHost.RenderTransformOrigin = new(.5, 1); Panel.SetZIndex(DropHost, 0); flying = false;
-            if (answer == null && phone != null) Cover.Visibility = Visibility.Visible;
-        }
-    }
-
-    // Sent: the full drop lets go and leaves through the bottom. A new one grows where it hung.
-    Task FallOut() => Fly(async () =>
-    {
-        var x = ScaleTransform.ScaleXProperty; var y = ScaleTransform.ScaleYProperty;
-        BallText("\u2713", "Sent"); Fill(1); await Task.Delay(450);
-        DropHost.RenderTransformOrigin = new(.5, 0);
-        _ = Go(Squash, x, 1, .9, 260, Ease(EasingMode.EaseInOut)); await Go(Squash, y, 1, 1.12, 260, Ease(EasingMode.EaseInOut));
-        await Go(Fall, TranslateTransform.YProperty, 0, ActualHeight + 60, 520, Ease(EasingMode.EaseIn));
-        if (sending == null && !receiving) ShowBall();
-        await Task.Delay(500); Squash.BeginAnimation(x, new DoubleAnimation(0, TimeSpan.Zero)); Fall.BeginAnimation(TranslateTransform.YProperty, null);
-        var grow = new BackEase { Amplitude = .35, EasingMode = EasingMode.EaseOut };
-        _ = Go(Squash, x, 0, 1, 520, grow); await Go(Squash, y, 0, 1, 520, grow);
-    }, "Sent");
-
-    // Received: a drop comes in at the top, lands, flattens and splashes. It starts late, so it has left the other screen first.
-    Task FallIn() => Fly(async () =>
-    {
-        var x = ScaleTransform.ScaleXProperty; var y = ScaleTransform.ScaleYProperty;
-        _ = Go(Squash, x, 1, 0, 200, Ease(EasingMode.EaseIn)); await Go(Squash, y, 1, 0, 200, Ease(EasingMode.EaseIn));
-        BallText("\u2713", "Got it"); Fill(1); await Task.Delay(850);
-        Fall.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(-ActualHeight, TimeSpan.Zero)); _ = Go(Squash, x, .88, .88, 1); _ = Go(Squash, y, 1.14, 1.14, 1);
-        await Go(Fall, TranslateTransform.YProperty, -ActualHeight, 0, 460, Ease(EasingMode.EaseIn));
-        Splashes();
-        _ = Go(Squash, x, .88, 1.2, 90, Ease(EasingMode.EaseOut)); await Go(Squash, y, 1.14, .74, 90, Ease(EasingMode.EaseOut));
-        var wobble = new ElasticEase { Oscillations = 2, Springiness = 4, EasingMode = EasingMode.EaseOut };
-        _ = Go(Squash, x, 1.2, 1, 850, wobble); await Go(Squash, y, .74, 1, 850, wobble); await Task.Delay(500);
-        if (sending == null && !receiving) ShowBall();
-    }, "Got it");
-
-    // Little drops jump away from where the big one landed.
-    void Splashes()
-    {
-        Splash.Children.Clear(); var random = new Random();
-        for (int i = 0; i < 14; i++)
-        {
-            int side = i % 2 == 0 ? 1 : -1; double size = 5 + random.NextDouble() * 9, far = side * (50 + random.NextDouble() * 130), high = 30 + random.NextDouble() * 85; int ms = 520 + random.Next(260);
-            var dot = new System.Windows.Shapes.Ellipse { Width = size, Height = size, Fill = (Brush)FindResource(i % 3 == 0 ? "Light" : "Warm") }; Canvas.SetLeft(dot, side * 26 - size / 2); Splash.Children.Add(dot);
-            var move = new TranslateTransform(); dot.RenderTransform = move; var half = TimeSpan.FromMilliseconds(ms / 2);
-            move.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(0, far, TimeSpan.FromMilliseconds(ms)));
-            move.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, -high, half) { AutoReverse = true, EasingFunction = Ease(EasingMode.EaseOut) });
-            dot.BeginAnimation(OpacityProperty, new DoubleAnimation(1, 0, half) { BeginTime = half });
-        }
-    }
-
-    // Without movement: full to the brim for a moment, then back to normal.
-    async Task Tick(string word)
-    {
-        BallText("\u2713", word); Fill(1); Swell(1.06); await Task.Delay(260); Swell(1); await Task.Delay(1500);
-        if (sending == null && !receiving && BallMain.Text == "\u2713") ShowBall();
-    }
-
-    const double Full = .835;   // the liquid's height when nothing is on its way, so its surface shows
-    // The liquid stands at this part of the drop, from 0 to 1.
-    void Fill(double part)
-    {
-        double y = part >= 1 ? -14 : 300 - 296 * part;
-        Surface.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(y, TimeSpan.FromMilliseconds(Moves ? 350 : 0)) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut } });
-    }
+    const double Full = .95;   // nothing is on its way, and the liquid's surface still shows
+    void Fill(double part) { Pond.Level = part; BallWords.SetValue(TextElement.ForegroundProperty, FindResource(part < .4 ? "Ink" : "OnWarm")); Pond.Refresh(); }
 
     // While the other side decides, a little liquid sloshes at the bottom.
-    void Waiting(bool on)
+    void Waiting(bool on) { Pond.Sloshing = on; if (on) BallText("", ""); }
+
+    // Sent: the full drop lets go and leaves through the water. A new one rises.
+    async void FallOut()
     {
-        if (!on) return;
-        BallWords.Visibility = Visibility.Hidden; Percent.Visibility = Visibility.Collapsed;
-        if (!Moves) { Fill(.15); return; }
-        Surface.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(270, 236, TimeSpan.FromSeconds(1.1)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut } });
+        BallText("\u2713", "Sent"); Fill(1); await Task.Delay(450); if (sending == null && !receiving) Pond.Next(false, .7, ShowBall);
     }
 
-    double swell = 1;
-    void Swell(double to)
+    // Received: a drop falls in from the sky. It starts late, so it has left the other screen first.
+    async void FallIn()
     {
-        if (to == swell) return; swell = to; var t = (ScaleTransform)DropButton.RenderTransform;
-        var a = new DoubleAnimation(to, TimeSpan.FromMilliseconds(Moves ? 220 : 0)) { EasingFunction = new BackEase { Amplitude = .4, EasingMode = EasingMode.EaseOut } };
-        t.BeginAnimation(ScaleTransform.ScaleXProperty, a); t.BeginAnimation(ScaleTransform.ScaleYProperty, a);
-    }
-
-    // The surface drifts slowly sideways.
-    void Drift()
-    {
-        if (!Moves) return;
-        var a = new DoubleAnimation(0, -240, TimeSpan.FromSeconds(7)) { RepeatBehavior = RepeatBehavior.Forever }; Timeline.SetDesiredFrameRate(a, 30);
-        Surface.BeginAnimation(TranslateTransform.XProperty, a);
+        Pond.Next(true, .5, () => { BallText("\u2713", "Got it"); Fill(1); }); await Task.Delay(Still ? 1800 : 5200); if (sending == null && !receiving && BallMain.Text == "\u2713") ShowBall();
     }
 
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr window, int what, ref int value, int size);
@@ -372,7 +339,7 @@ public partial class MainWindow : Window
     // Title bar in the window's own colour. Older Windows versions ignore this.
     void DarkFrame()
     {
-        var h = new WindowInteropHelper(this).Handle; int dark = 1, caption = 0x002A2B0D;
+        var h = new WindowInteropHelper(this).Handle; int dark = 1, caption = 0x00401F10;
         DwmSetWindowAttribute(h, 20, ref dark, 4); DwmSetWindowAttribute(h, 35, ref caption, 4);
     }
 

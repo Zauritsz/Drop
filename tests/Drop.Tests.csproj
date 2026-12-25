@@ -8,4 +8,9 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup><Compile Include="..\shared\src\**\*.cs" LinkBase="Shared" /></ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="..\shared\src\phone.html" LogicalName="phone.html" />
+    <EmbeddedResource Include="..\shared\src\pond.js" LogicalName="pond.js" />
+    <EmbeddedResource Include="..\ios\Resources\AppIcon.png" LogicalName="icon.png" />
+  </ItemGroup>
 </Project>

@@ -4,14 +4,14 @@
 
 Send files between your own devices over the local network. No account, no internet, no cloud.
 
-- **Windows to Windows:** open Drop on both computers, press the big button (or drag files and folders onto the window), pick the other computer. The other side sees who is sending what and accepts or declines.
-- **iPhone or Android, no app needed:** press "Use a phone" and scan the QR code. The page that opens can send photos and files to the computer and download the files you chose.
+- **Windows to Windows:** open Drop on both computers, tap the drop (or drag files and folders onto the window), then tap the other computer. The other side sees who is sending what and accepts or declines.
+- **iPhone or Android, no app needed:** tap "Your phone" and scan the QR code. The page that opens can send photos and files to the computer, shows the pictures you chose so you can hold one to save it, and downloads other files. Tick "Remember my phone" and you scan only once.
 
 ![Choosing a computer, sending, and being asked about a file](docs/drop.png)
 
-Nearby computers are listed under the drop. You can also drag files straight onto one of them. The drop fills up while files move, and when they have arrived it falls out of one screen and lands in the other.
+Your phone and nearby computers float on the water as little lanterns, and light up when there is something to send. You can also drag files straight onto one of them. The drop fills up while files move. When they have arrived it sinks into the water on one screen and falls from the sky on the other. The sky follows the time of day.
 
-That short fall also plays when Windows' own animations are switched off. Set the environment variable `DROP_STILL=1` to stop it. Phones follow their Reduce Motion setting.
+The water also moves when Windows' own animations are switched off. Set the environment variable `DROP_STILL=1` for a still picture. Phones follow their Reduce Motion setting.
 
 Received files land in `Downloads\Drop`. A folder is sent as one zip file.
 
@@ -39,7 +39,7 @@ The tests stay on your own computer. To try two windows side by side, set `DROP_
 - Names from the other side are cut down to a plain file name, so they can't point at another folder. Existing files are never overwritten.
 - Every file between two computers has a SHA-256 checksum. Damaged or half files are thrown away.
 - Received files get Windows' "from the internet" mark, so Windows can warn before opening a program.
-- Only home and office addresses may connect. The phone link has a random 128-bit key and stops working when you close it.
+- Only home and office addresses may connect. The phone link has a random 128-bit key and stops working when you close it. If you let it remember your phone, the same link works whenever Drop is open, for anyone who has it; untick the box and it is gone.
 
 ## Good to know
 

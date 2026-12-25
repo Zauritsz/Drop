@@ -77,6 +77,13 @@ public partial class MainWindow : Window, IScreen
         if (d.ShowDialog(this) == true) _ = Choose(d.FileNames);
     }
 
+    // Windows' window for files can't choose a folder, so folders have their own.
+    void ChooseFolder()
+    {
+        var d = new Microsoft.Win32.OpenFolderDialog { Multiselect = true, Title = "Choose a folder to send" };
+        if (d.ShowDialog(this) == true) _ = Choose(d.FolderNames);
+    }
+
     static bool HasFiles(DragEventArgs e) => e.Data.GetDataPresent(DataFormats.FileDrop);
 
     void Window_DragOver(object s, DragEventArgs e)
@@ -116,8 +123,8 @@ public partial class MainWindow : Window, IScreen
 
     void Idle()
     {
-        if (discovery?.Peers.Count > 0) Say("What would you like to send?", $"Tap the drop or drag files in. Others see you as {Me}.");
-        else Say("What would you like to send?", "Tap the drop, or drag files in.");
+        if (discovery?.Peers.Count > 0) Say("What would you like to send?", $"Tap the drop or drag files in. Others see you as {Me}.", "Choose a folder", ChooseFolder);
+        else Say("What would you like to send?", "Tap the drop, or drag files in.", "Choose a folder", ChooseFolder);
         idle = true;
     }
     bool idle;

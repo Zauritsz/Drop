@@ -29,14 +29,14 @@ public final class Receiver: @unchecked Sendable {
         }
         guard fd >= 0 else { throw DropError.network }
         var a = sockaddr_in(), len = socklen_t(MemoryLayout<sockaddr_in>.size); _ = withSockaddr(&a) { s, _ in getsockname(fd, s, &len) }; port = UInt16(bigEndian: a.sin_port)
-        let fd = self.fd
+        let listener = self.fd
         Thread.detachNewThread { [weak self] in
-            defer { close(fd) }
+            defer { close(listener) }
             while true {
-                var p = pollfd(fd: fd, events: Int16(POLLIN), revents: 0); _ = poll(&p, 1, 250)
+                var p = pollfd(fd: listener, events: Int16(POLLIN), revents: 0); _ = poll(&p, 1, 250)
                 guard let self, !self.stopper.isStopped else { return }
                 if p.revents == 0 { continue }
-                var a = sockaddr_in(), len = socklen_t(MemoryLayout<sockaddr_in>.size); let c = withSockaddr(&a) { s, _ in accept(fd, s, &len) }
+                var a = sockaddr_in(), len = socklen_t(MemoryLayout<sockaddr_in>.size); let c = withSockaddr(&a) { s, _ in accept(listener, s, &len) }
                 if c < 0 { if p.revents & Int16(POLLNVAL | POLLERR) != 0 { return }; continue }
                 let conn = Connection(c); if isLan(text(a.sin_addr)) { Thread.detachNewThread { self.receive(conn) } }
             }

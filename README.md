@@ -9,7 +9,7 @@ Send files between your own devices over the local network. No account, no inter
 
 ![Choosing a computer, sending, and being asked about a file](docs/drop.png)
 
-Your phone and nearby computers float on the water as little lanterns, and light up when there is something to send. You can also drag files straight onto one of them. The drop fills up while files move. When they have arrived it sinks into the water on one screen and falls from the sky on the other. The sky follows the time of day.
+Your phone and nearby computers float on the water as little lanterns, and light up when there is something to send. You can also drag files straight onto one of them. The drop fills up while files move. When they have arrived it melts into the water on one screen and falls from the sky on the other. The sky follows the time of day.
 
 The water also moves when Windows' own animations are switched off. Set the environment variable `DROP_STILL=1` for a still picture. Phones follow their Reduce Motion setting.
 

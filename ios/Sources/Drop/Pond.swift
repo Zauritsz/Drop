@@ -31,7 +31,7 @@ import SwiftUI
 
     struct Lantern { var x: Double, y: Double, lit: Bool, glow: Double, bob: Double }
     private struct Dot { var x: Double, y: Double, a: Double, b: Double, z: Int }
-    private enum Mode { case float, fall, sink, away }
+    private enum Mode { case float, fall, melt, away, rise }
 
     let hour: String
     var level = 0.95, sloshing = false, dropHeight = 216.0, seaAt = 0.5
@@ -43,7 +43,9 @@ import SwiftUI
 
     private var W = 0, H = 0, sea = 0, h: [Double] = [], v: [Double] = [], px: [UInt32] = [], dots: [Dot] = []
     private var t = 20.0, y = 0.0, vy = 0.0, squash = 0.0, squashSpeed = 0.0, shown = 0.95, left = 0.0, last: Date?
-    private var mode = Mode.float, leaving = false, wet = false, under = false
+    private var mode = Mode.float, half = false
+    // Colour in the water, in blocks of two, and the whirls that carry it.
+    private var dye: [Double] = [], old: [Double] = [], cw = 0, ch = 0, wetness = 0.0, ringY = 0.0, ringR = 0.0, ringS = 0.0
     private var want: (fallsIn: Bool, delay: Double, show: @MainActor () -> Void)?
 
     init(hour: String? = nil) {
@@ -53,9 +55,9 @@ import SwiftUI
 
     // ---- what happens to the drop
 
-    /// The drop leaves through the water.
-    func out() { if mode == .float { mode = .fall; vy = -26; leaving = true; wet = false } }
-    /// The drop leaves. Then a new one falls in from the sky, or rises from the water.
+    /// The drop melts into the water and colours it.
+    func out() { if mode == .float { mode = .melt; vy = 0; ringY = 4; ringR = 12; ringS = 0.085; push(Double(W) / 2, 0.9, 16) } }
+    /// The drop leaves. Then a new one falls in from the sky, or the water gathers into one again.
     func next(fallsIn: Bool, delay: Double, show: @escaping @MainActor () -> Void) { out(); want = (fallsIn, delay, show) }
     /// A finger on the water.
     func touch(_ p: CGPoint, press: Bool) { if W > 0, Double(p.y) / block > Double(sea) - 8 { push(Double(p.x) / block, press ? 3 : 0.35, 3) } }
@@ -78,6 +80,7 @@ import SwiftUI
         guard s.width > 1, s.height > 1 else { return }
         let p = max(3, (Double(s.height) / 260).rounded()), w = max(40, Int((Double(s.width) / p).rounded(.up))), z = max(60, Int((Double(s.height) / p).rounded(.up))); if w == W && z == H { return }
         block = p; W = w; H = z; sea = Int((Double(H) * seaAt).rounded()); h = Array(repeating: 0, count: W); v = h; px = Array(repeating: 0, count: W * H); if mode == .float { y = Double(sea) + 6 }
+        cw = (W + 1) / 2; ch = (H - sea + 1) / 2 + 2; dye = Array(repeating: 0, count: cw * ch); old = dye; ringS = 0
     }
 
     private func push(_ x: Double, _ f: Double, _ r: Double) {
@@ -95,43 +98,74 @@ import SwiftUI
             for i in 0..<W { let sides = h[i > 0 ? i - 1 : 0] + h[i < W - 1 ? i + 1 : W - 1]; v[i] += (sides - 2 * h[i]) * 0.16 - h[i] * 0.004; v[i] *= 0.988 }
             for i in 0..<W { h[i] = min(13, max(-13, h[i] + v[i] * 0.5)) }
         }
-        let mid = Double(W / 2), top = Double(sea), s = surf(mid)
+        let mid = Double(W / 2), top = Double(sea), s = surf(mid), bh = 292 * dropHeight / block / 298; var lean = 0.0
         switch mode {
         case .fall:
-            vy += 330 * d; y += vy * d
-            if vy > 0, !wet, y > s + 3 {
-                wet = true; let f = leaving ? 5.5 : 7.0; push(mid, f * 0.34, 15)
-                for i in 0..<26 {
-                    let side: Double = i % 2 == 0 ? -1 : 1, up = -(34 + Double.random(in: 0...62)) * f / 7
-                    dots.append(Dot(x: mid + side * Double.random(in: 8...20), y: top - 2, a: side * Double.random(in: 8...42), b: up, z: Double.random(in: 0...1) < 0.35 ? 2 : 1))
+            vy += 330 * d; y += vy * d; lean = min(0.14, vy * 0.0009)
+            if y > s + 3 {
+                push(mid, 2.2, 15); ringY = 3; ringR = 7; ringS = 0.1
+                for i in 0..<20 {
+                    let side: Double = i % 2 == 0 ? -1 : 1
+                    dots.append(Dot(x: mid + side * Double.random(in: 8...20), y: top - 2, a: side * Double.random(in: 8...42), b: -Double.random(in: 30...88), z: Double.random(in: 0...1) < 0.35 ? 2 : 1))
                 }
-                vy *= 0.5; mode = leaving ? .sink : .float; if !leaving { squashSpeed -= 5 }
+                vy *= 0.3; mode = .float; squashSpeed -= 5
             }
-        case .sink:
-            vy += (105 - vy) * 2 * d; y += vy * d; if y - dropHeight / block > Double(H) { mode = .away }
+        case .melt:
+            vy += (66 - vy) * 1.5 * d; y += vy * d; lean = -0.2; if Double.random(in: 0...1) < 0.12 { push(mid + Double.random(in: -15...15), 0.7, 5) }
+            if y > s + bh * (1 + squash) + 2 { mode = .away; push(mid, -1.3, 9) }
         case .away:
             if var w = want {
                 w.delay -= d; want = w
                 if w.delay <= 0 {
                     want = nil; let show = w.show; Task { @MainActor in show() }   // not while the screen is being drawn
-                    shown = level; leaving = false; wet = false
-                    if w.fallsIn { mode = .fall; y = -10; vy = 40 } else { mode = .float; y = top + 95; vy = -40; under = true }
+                    shown = level; if w.fallsIn { mode = .fall; y = -10; vy = 40 } else { mode = .rise; y = s + bh + 3; vy = 0; ringS = 0 }
                 }
             }
+        case .rise:
+            vy += (-58 - vy) * 2.2 * d; y += vy * d; lean = 0.1; if y < s + 12 { mode = .float; push(mid, -1.2, 12) }
         case .float:
-            let to = s + 6, pull = min(26, max(-26, to - y)) * 15, drag = vy * (y > to ? 3.4 : 2.8)
-            vy += (pull - drag) * d; y += vy * d
-            if under, y < s + 45 { push(mid, -1.6, 12); under = false }
+            let pull = min(26, max(-26, s + 6 - y)) * 15; vy += (pull - vy * 3) * d; y += vy * d
         }
+        half.toggle(); if half { stir() }
         if Double.random(in: 0...1) < 0.02 { push(Double.random(in: 0...Double(W)), 0.35, 3) }
-        let stretch = min(0.14, max(-0.12, mode == .fall ? vy * 0.0009 : 0))
-        squashSpeed += ((stretch - squash) * 130 - squashSpeed * 7) * d; squash += squashSpeed * d
+        squashSpeed += ((lean - squash) * 130 - squashSpeed * (mode == .melt ? 16 : 7)) * d; squash += squashSpeed * d
         let to = sloshing ? 0.14 + 0.05 * sn(t * 2.8) : level
         shown += (to - shown) * min(1, 6 * d)
         for k in lanterns.keys { let l = lanterns[k]!; lanterns[k]!.glow = l.glow + ((l.lit ? 1 : 0) - l.glow) * min(1, 4 * d) }
         var kept: [Dot] = []
         for var q in dots { q.b += 190 * d; q.x += q.a * d; q.y += q.b * d; if q.b > 0, q.y > surf(q.x) { push(q.x, 0.5 * Double(q.z), 1.5) } else { kept.append(q) } }
         dots = kept
+    }
+
+    /// How far from the middle the drop reaches where it meets the water.
+    private func foot(_ s: Double) -> Double { let k = dropHeight / block / 298, v = 298 - (y - s) / k; return v > 6 && v < 298 ? Pond.half[Int(v.rounded())] * k : 0 }
+
+    /// Colour in the water: carried by the current, by two whirls under the melting drop, and slowly thinning out.
+    private func stir() {
+        let melt = mode == .melt, flow = melt || mode == .away, up = mode == .rise, cx = Double(W) / 4, keep = up ? 0.955 : mode == .away ? 0.972 : 0.984, f = mode == .away ? 0 : foot(surf(Double(W / 2))) / 2
+        if wetness < 0.01 && f <= 0 { return }
+        if ringS > 0 { ringY += 0.1 + ringS * 1.5; ringR += 0.17; ringS *= 0.985; if ringS < 0.004 { ringS = 0 } }
+        swap(&dye, &old); var sum = 0.0, p = 0
+        for j in 0..<ch {
+            let yy = Double(j), u0 = 0.3 * sn(yy * 0.27 + t * 1.1), near = 0.075 * exp(-yy / 7), dy = yy - ringY
+            for i in 0..<cw {
+                let x = Double(i), dx = x - cx; var u = u0 + 0.2 * sn(x * 0.21 - t * 0.8 + yy * 0.11), w = 0.2 * sn(x * 0.33 + t * 0.9) + 0.12 * sn(x * 0.71 - t * 1.3)
+                if flow { u += min(1.1, max(-1.1, dx * near)) }
+                if ringS > 0 {
+                    for q in [-1.0, 1.0] { let a = dx - q * ringR, r = (a * a + dy * dy) / (ringR * ringR * 1.1); if r > 9 { continue }; let g = q * ringS * exp(-r); u += g * dy; w -= g * a }
+                }
+                if up { let l = (dx * dx + yy * yy).squareRoot() + 4; u -= dx / l * 0.9; w -= yy / l * 0.9 }
+                let c = sample(old, x - u, yy - w) * keep; dye[p] = c; sum += c; p += 1
+            }
+        }
+        wetness = sum; if f <= 0 { return }
+        let full = melt ? 1 : up ? 0.75 : 0.5, a = max(0, Int((cx - f).rounded(.up))), b = min(cw - 1, Int(cx + f)); if a > b { return }
+        for j in 0..<(melt ? 4 : 2) { for i in a...b { dye[j * cw + i] = max(dye[j * cw + i], full * (1 - Double(j) * 0.12)) } }
+    }
+    private func sample(_ a: [Double], _ px: Double, _ py: Double) -> Double {
+        let x = min(Double(cw) - 1.01, max(0, px)), yy = min(Double(ch) - 1.01, max(0, py)), i = Int(x), j = Int(yy), z = j * cw + i, m = x - Double(i), n = yy - Double(j)
+        let top = a[z] * (1 - m) + a[z + 1] * m, low = a[z + cw] * (1 - m) + a[z + cw + 1] * m
+        return top * (1 - n) + low * n
     }
 
     // ---- the picture
@@ -149,6 +183,7 @@ import SwiftUI
         let top0 = Double(sea), deep = Double(H - sea), k = dropHeight / block / 298, cx = Double(W) / 2 + 1.3 * sn(t * 0.6), sy = 1 + squash, sx = 1 - squash * 0.8
         let bh = 292 * k * sy, top = y - bh, lean = 0.05 * sn(t * 0.6 + 1), vis = mode != .away, glow = vis ? max(0, 1 - abs(y - top0 - 9) / 90) : 0
         let ox = (Double(W) * 0.79).rounded(), oy = dusk ? top0 - 26 : morning ? top0 - 34 : (Double(H) * 0.17).rounded(), or: Double = dusk ? 13 : 9, orb: UInt32 = night ? 0xeef4dc : dusk ? 0xffd08c : 0xfff6cd
+        let touch = min(1, max(0, (y - surf(Double(W / 2)) + 1) / 5)), wet = wetness > 0.5
         var sf = [Int](repeating: 0, count: W), h1 = [Double](repeating: 0, count: W), h2 = h1
         for x in 0..<W {
             let q = Double(x); sf[x] = Int(surf(q).rounded())
@@ -176,18 +211,22 @@ import SwiftUI
                     c = pick(water, q + b * 0.75, 1, 6)
                     if e < 44, r1 > 0.25, abs(x - ox + r2) < or * 0.8 - ed * 0.1 { c = orb }
                     if glow > 0, e < 58, g2 > 0.1 || e < 4, b < 0.42 - ed * 0.012, abs(x - cx + g1) < (24 - ed * 0.3) * glow { c = e < 26 ? warm[2] : warm[3] }
+                    if wet {
+                        let g = sample(dye, x / 2, ed / 2), z = g + b * 0.42
+                        if g > 0.05 { if z > 0.4 { c = pick(warm, 4.5 - g * 3 + b * 0.8, 1, 4) } else if z > 0.17 { c = mix(c, warm[3], 0.45) } }
+                    }
                 }
-                if row {
-                    let u = (x - cx - (y - yy) * lean) / (k * sx), a = abs(u)
-                    if a < wide {
+                if row, e < 2 {
+                    let u = (x - cx - (y - yy) * lean) / (k * sx), a = abs(u); var edge = wide
+                    if touch > 0 { edge += min(wide + 3 / k, touch * 8 / k * exp(min(0, ed) / 3.2)) }   // its foot runs out into the water
+                    if a < edge {
                         let line = 300 - 296 * shown + 7 * sn(u * 0.03 + t * 2.1) + 3 * sn(u * 0.055 - t * 1.5); var w: UInt32
-                        if shown < 0.995, vv < line { w = Pond.off[a > wide - 1.3 / k ? 1 : 0] } else if shown < 0.995, vv < line + 2 / k { w = warm[0] } else {
+                        if shown < 0.995, vv < line { w = Pond.off[a > edge - 1.3 / k ? 1 : 0] } else if shown < 0.995, vv < line + 2 / k { w = warm[0] } else {
                             let lx = u - 38, ly = vv - 245, shine = max(0, 1 - (lx * lx + ly * ly).squareRoot() / 120) * 2.4
-                            var q = 0.9 + vv / 310 * 2.6 - u / 240 * 1.3; q += b * 0.8 - shine; if a > wide - 1.2 / k { q += u < 0 ? 1.3 : -1 }; w = pick(warm, q, 0, 4)
+                            var q = 0.9 + vv / 310 * 2.6 - u / 240 * 1.3; q += b * 0.8 - shine; if a > edge - 1.2 / k { q += u < 0 ? 1.3 : -1 }; w = pick(warm, q, 0, 4)
                         }
                         if vv > 95, vv < 152, abs(u + 34 + (vv - 95) * 0.55) < 6.5 { w = Pond.foam }
-                        if e > 2 { w = mix(w, c, min(0.86, 0.22 + ed * 0.014)) }
-                        if e != 0, e != 1 { c = w }
+                        c = w
                     }
                 }
                 px[p] = c; p += 1
@@ -209,7 +248,7 @@ import SwiftUI
             }
         }
         for q in dots { for a in 0..<q.z { for b in 0..<q.z { set(q.x + Double(a), q.y + Double(b), q.z > 1 ? water[0] : Pond.foam) } } }
-        let under = (y - surf(Double(W / 2)) - 18) / 20
+        let sunk = y - surf(Double(W / 2)), under = mode == .melt ? (sunk - 10) / 14 : (sunk - 22) / 20
         words = (cx * block, (y - bh * 0.4) * block, sx, sy, vis ? min(1, max(0, 1 - under)) : 0)
     }
 

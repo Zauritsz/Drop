@@ -41,13 +41,14 @@ public class Pond : Image
     }
 
     class Dot { public double X, Y, A, B; public int Z; }
-    enum Mode { Float, Fall, Sink, Away }
+    enum Mode { Float, Fall, Melt, Away, Rise }
     readonly Random random = new();
     readonly DispatcherTimer timer = new(DispatcherPriority.Render);
     readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
     WriteableBitmap? picture; int[] px = [];
     double[] h = [], v = []; List<Dot> dots = [];
-    int W, H, sea; double t = 20, y, vy, squash, squashSpeed, shown = .95, big = 1, last, left; Mode mode; bool leaving, wet, under;
+    int W, H, sea; double t = 20, y, vy, squash, squashSpeed, shown = .95, big = 1, last, left; Mode mode; bool half;
+    float[] dye = [], old = []; int cw, ch; double wetness, ringY, ringR, ringS;   // colour in the water, in blocks of two, and the whirls that carry it
     (bool In, double Delay, Action Show)? want;
 
     public double SeaAt = .53, DropHeight = 226; public int P { get; private set; } = 3;
@@ -77,6 +78,7 @@ public class Pond : Image
     {
         P = Math.Max(3, (int)Math.Round(high / 260)); int nw = Math.Max(40, (int)Math.Ceiling(w / P)), nh = Math.Max(60, (int)Math.Ceiling(high / P)); if (nw == W && nh == H) return;
         W = nw; H = nh; sea = (int)Math.Round(H * SeaAt); h = new double[W]; v = new double[W]; px = new int[W * H]; if (mode == Mode.Float) y = sea + 6;
+        cw = (W + 1) / 2; ch = (H - sea + 1) / 2 + 2; dye = new float[cw * ch]; old = new float[cw * ch]; ringS = 0;
         picture = new WriteableBitmap(W, H, 96, 96, PixelFormats.Bgr32, null); Source = picture; Width = W * P; Height = H * P; Paint();
     }
 
@@ -93,10 +95,10 @@ public class Pond : Image
     /// <summary>A finger or mouse on the water.</summary>
     public void Touch(Point p, bool press) { if (W > 0 && !Still && p.Y / P > sea - 8) Push(p.X / P, press ? 3 : .35, 3); }
 
-    /// <summary>The drop leaves through the water.</summary>
-    public void Out() { if (mode == Mode.Float && !Still) { mode = Mode.Fall; vy = -26; leaving = true; wet = false; } }
+    /// <summary>The drop melts into the water and colours it.</summary>
+    public void Out() { if (mode == Mode.Float && !Still) { mode = Mode.Melt; vy = 0; ringY = 4; ringR = 12; ringS = .085; Push(W / 2, .9, 16); } }
 
-    /// <summary>The drop leaves. Then a new one falls in from the sky, or rises from the water.</summary>
+    /// <summary>The drop leaves. Then a new one falls in from the sky, or the water gathers into one again.</summary>
     public void Next(bool fallsIn, double delay, Action show) { if (Still) { show(); Refresh(); return; } Out(); want = (fallsIn, delay, show); }
     public bool Resting => mode == Mode.Float && want == null;
     public void Refresh() { if (Still) { shown = Level; foreach (var l in Lanterns) l.Glow = l.Lit ? 1 : 0; Paint(); } }
@@ -109,36 +111,70 @@ public class Pond : Image
             for (int i = 0; i < W; i++) { v[i] += (h[i > 0 ? i - 1 : 0] + h[i < W - 1 ? i + 1 : W - 1] - 2 * h[i]) * .16 - h[i] * .004; v[i] *= .988; }
             for (int i = 0; i < W; i++) h[i] = Math.Clamp(h[i] + v[i] * .5, -13, 13);
         }
-        double s = Surf(W / 2);
+        double s = Surf(W / 2), bh = 292 * DropHeight / P / 298, lean = 0;
         if (mode == Mode.Fall)
         {
-            vy += 330 * d; y += vy * d;
-            if (vy > 0 && !wet && y > s + 3)
+            vy += 330 * d; y += vy * d; lean = Math.Min(.14, vy * .0009);
+            if (y > s + 3)
             {
-                wet = true; double f = leaving ? 5.5 : 7; Push(W / 2, f * .34, 15);
-                for (int i = 0; i < 26; i++) { int q = i % 2 == 0 ? -1 : 1; dots.Add(new() { X = W / 2 + q * (8 + random.NextDouble() * 12), Y = sea - 2, A = q * (8 + random.NextDouble() * 34), B = -(34 + random.NextDouble() * 62) * f / 7, Z = random.NextDouble() < .35 ? 2 : 1 }); }
-                vy *= .5; mode = leaving ? Mode.Sink : Mode.Float; if (!leaving) squashSpeed -= 5;
+                Push(W / 2, 2.2, 15); ringY = 3; ringR = 7; ringS = .1;
+                for (int i = 0; i < 20; i++) { int q = i % 2 == 0 ? -1 : 1; dots.Add(new() { X = W / 2 + q * (8 + random.NextDouble() * 12), Y = sea - 2, A = q * (8 + random.NextDouble() * 34), B = -(30 + random.NextDouble() * 58), Z = random.NextDouble() < .35 ? 2 : 1 }); }
+                vy *= .3; mode = Mode.Float; squashSpeed -= 5;
             }
         }
-        else if (mode == Mode.Sink) { vy += (105 - vy) * 2 * d; y += vy * d; if (y - DropHeight / P > H) mode = Mode.Away; }
+        else if (mode == Mode.Melt)
+        {
+            vy += (66 - vy) * 1.5 * d; y += vy * d; lean = -.2; if (random.NextDouble() < .12) Push(W / 2 + (random.NextDouble() - .5) * 30, .7, 5);
+            if (y > s + bh * (1 + squash) + 2) { mode = Mode.Away; Push(W / 2, -1.3, 9); }
+        }
         else if (mode == Mode.Away)
         {
             if (want is { } w)
             {
                 want = w = (w.In, w.Delay - d, w.Show);
-                if (w.Delay <= 0) { want = null; w.Show(); shown = Level; leaving = wet = false; if (w.In) { mode = Mode.Fall; y = -10; vy = 40; } else { mode = Mode.Float; y = sea + 95; vy = -40; under = true; } }
+                if (w.Delay <= 0) { want = null; w.Show(); shown = Level; if (w.In) { mode = Mode.Fall; y = -10; vy = 40; } else { mode = Mode.Rise; y = s + bh + 3; vy = 0; ringS = 0; } }
             }
         }
-        else
-        {
-            double to = s + 6; vy += (Math.Clamp(to - y, -26, 26) * 15 - vy * (y > to ? 3.4 : 2.8)) * d; y += vy * d;
-            if (under && y < s + 45) { Push(W / 2, -1.6, 12); under = false; }
-        }
+        else if (mode == Mode.Rise) { vy += (-58 - vy) * 2.2 * d; y += vy * d; lean = .1; if (y < s + 12) { mode = Mode.Float; Push(W / 2, -1.2, 12); } }
+        else { vy += (Math.Clamp(s + 6 - y, -26, 26) * 15 - vy * 3) * d; y += vy * d; }
+        if (half = !half) Stir();
         if (random.NextDouble() < .02) Push(random.NextDouble() * W, .35, 3);
-        squashSpeed += ((Math.Clamp(mode == Mode.Fall ? vy * .0009 : 0, -.12, .14) - squash) * 130 - squashSpeed * 7) * d; squash += squashSpeed * d;
+        squashSpeed += ((lean - squash) * 130 - squashSpeed * (mode == Mode.Melt ? 16 : 7)) * d; squash += squashSpeed * d;
         shown += ((Sloshing ? .14 + .05 * Sin(t * 2.8) : Level) - shown) * Math.Min(1, 6 * d); big += (Swell - big) * Math.Min(1, 9 * d);
         foreach (var l in Lanterns) l.Glow += ((l.Lit ? 1 : 0) - l.Glow) * Math.Min(1, 4 * d);
         dots = dots.Where(q => { q.B += 190 * d; q.X += q.A * d; q.Y += q.B * d; if (q.B > 0 && q.Y > Surf(q.X)) { Push(q.X, .5 * q.Z, 1.5); return false; } return true; }).ToList();
+    }
+
+    // How far from the middle the drop reaches where it meets the water.
+    double Foot(double s) { double k = DropHeight / P / 298, v = 298 - (y - s) / k; return v is > 6 and < 298 ? Half[(int)Math.Round(v)] * k : 0; }
+
+    // Colour in the water: carried by the current, by two whirls under the melting drop, and slowly thinning out.
+    void Stir()
+    {
+        bool melt = mode == Mode.Melt, flow = melt || mode == Mode.Away, up = mode == Mode.Rise; double cx = W / 4.0, keep = up ? .955 : mode == Mode.Away ? .972 : .984, sum = 0, foot = mode == Mode.Away ? 0 : Foot(Surf(W / 2)) / 2;
+        if (wetness < .01 && foot <= 0) return;
+        if (ringS > 0) { ringY += .1 + ringS * 1.5; ringR += .17; ringS *= .985; if (ringS < .004) ringS = 0; }
+        (dye, old) = (old, dye);
+        for (int yy = 0, p = 0; yy < ch; yy++)
+        {
+            double u0 = .3 * Sin(yy * .27 + t * 1.1), near = .075 * Math.Exp(-yy / 7.0), dy = yy - ringY;
+            for (int x = 0; x < cw; x++, p++)
+            {
+                double u = u0 + .2 * Sin(x * .21 - t * .8 + yy * .11), w = .2 * Sin(x * .33 + t * .9) + .12 * Sin(x * .71 - t * 1.3), dx = x - cx; if (flow) u += Math.Clamp(dx * near, -1.1, 1.1);
+                if (ringS > 0) for (int q = -1; q < 2; q += 2) { double a = dx - q * ringR, r = (a * a + dy * dy) / (ringR * ringR * 1.1); if (r > 9) continue; double g = q * ringS * Math.Exp(-r); u += g * dy; w -= g * a; }
+                if (up) { double l = Math.Sqrt(dx * dx + yy * yy) + 4; u -= dx / l * .9; w -= yy / l * .9; }
+                dye[p] = (float)(Sample(old, x - u, yy - w) * keep); sum += dye[p];
+            }
+        }
+        wetness = sum; if (foot <= 0) return;
+        double full = melt ? 1 : up ? .75 : .5; int deep = melt ? 4 : 2;
+        for (int yy = 0; yy < deep; yy++) for (int x = Math.Max(0, (int)Math.Ceiling(cx - foot)); x <= Math.Min(cw - 1, cx + foot); x++) { ref float a = ref dye[yy * cw + x]; a = Math.Max(a, (float)(full * (1 - yy * .12))); }
+    }
+
+    double Sample(float[] a, double x, double yy)
+    {
+        x = Math.Clamp(x, 0, cw - 1.01); yy = Math.Clamp(yy, 0, ch - 1.01); int i = (int)x, j = (int)yy, z = j * cw + i; double m = x - i, n = yy - j;
+        return (a[z] * (1 - m) + a[z + 1] * m) * (1 - n) + (a[z + cw] * (1 - m) + a[z + cw + 1] * m) * n;
     }
 
     void Set(double x, double yy, int c) { int a = (int)Math.Floor(x), b = (int)Math.Floor(yy); if (a >= 0 && a < W && b >= 0 && b < H) px[b * W + a] = c; }
@@ -151,6 +187,7 @@ public class Pond : Image
         var time = Now; var (sky, water, hill, reed) = Times[time]; bool night = time == "night", dusk = time == "dusk", morning = time == "morning";
         double k = DropHeight / P / 298 * big, cx = W / 2.0 + 1.3 * Sin(t * .6), sy = 1 + squash, sx = 1 - squash * .8, bh = 292 * k * sy, top = y - bh, lean = .05 * Sin(t * .6 + 1); bool vis = mode != Mode.Away;
         double glow = vis ? Math.Max(0, 1 - Math.Abs(y - sea - 9) / 90) : 0; int ox = (int)Math.Round(W * .79), oy = (int)Math.Round(dusk ? sea - 26 : morning ? sea - 34 : H * .17), or = dusk ? 13 : 9, orb = night ? 0xeef4dc : dusk ? 0xffd08c : 0xfff6cd;
+        double touch = Math.Clamp((y - Surf(W / 2) + 1) / 5, 0, 1); bool wet = wetness > .5;
         var sf = new int[W]; var h1 = new double[W]; var h2 = new double[W];
         for (int x = 0; x < W; x++) { sf[x] = (int)Math.Round(Surf(x)); h1[x] = sea - 17 - 7 * Sin(x * .035 + 1) - 3.5 * Sin(x * .083 + 2); h2[x] = sea - 7 - 5 * Sin(x * .035 + 3.4) - 2.5 * Sin(x * .083 + 6.8); }
         for (int yy = 0, p = 0; yy < H; yy++)
@@ -177,18 +214,19 @@ public class Pond : Image
                     c = Pick(water, q + b * .75, 1, 6);
                     if (e < 44 && r1 > .25 && Math.Abs(x - ox + r2) < or * .8 - e * .1) c = orb;
                     if (glow > 0 && e < 58 && (g2 > .1 || e < 4) && b < .42 - e * .012 && Math.Abs(x - cx + g1) < (24 - e * .3) * glow) c = e < 26 ? Warm[2] : Warm[3];
+                    if (wet) { double g = Sample(dye, x / 2.0, e / 2.0); if (g > .05) { double z = g + b * .42; if (z > .4) c = Pick(Warm, 4.5 - g * 3 + b * .8, 1, 4); else if (z > .17) c = Mix(c, Warm[3], .45); } }
                 }
-                if (row)
+                if (row && e < 2)
                 {
-                    double u = (x - cx - (y - yy) * lean) / (k * sx), a = Math.Abs(u);
-                    if (a < wide)
+                    double u = (x - cx - (y - yy) * lean) / (k * sx), a = Math.Abs(u), edge = wide + (touch > 0 ? Math.Min(wide + 3 / k, touch * 8 / k * Math.Exp(Math.Min(0, e) / 3.2)) : 0);   // its foot runs out into the water
+                    if (a < edge)
                     {
                         double line = 300 - 296 * shown + 7 * Sin(u * .03 + t * 2.1) + 3 * Sin(u * .055 - t * 1.5); int w;
-                        if (shown < .995 && vv < line) w = Off[a > wide - 1.3 / k ? 1 : 0];
+                        if (shown < .995 && vv < line) w = Off[a > edge - 1.3 / k ? 1 : 0];
                         else if (shown < .995 && vv < line + 2 / k) w = Warm[0];
-                        else { double q = .9 + vv / 310 * 2.6 - u / 240 * 1.3 - Math.Max(0, 1 - Math.Sqrt((u - 38) * (u - 38) + (vv - 245) * (vv - 245)) / 120) * 2.4 + b * .8; if (a > wide - 1.2 / k) q += u < 0 ? 1.3 : -1; w = Pick(Warm, q, 0, 4); }
+                        else { double q = .9 + vv / 310 * 2.6 - u / 240 * 1.3 - Math.Max(0, 1 - Math.Sqrt((u - 38) * (u - 38) + (vv - 245) * (vv - 245)) / 120) * 2.4 + b * .8; if (a > edge - 1.2 / k) q += u < 0 ? 1.3 : -1; w = Pick(Warm, q, 0, 4); }
                         if (vv > 95 && vv < 152 && Math.Abs(u + 34 + (vv - 95) * .55) < 6.5) w = Foam;
-                        if (e > 2) w = Mix(w, c, Math.Min(.86, .22 + e * .014)); if (e != 0 && e != 1) c = w;
+                        c = w;
                     }
                 }
                 px[p] = c;
@@ -205,7 +243,7 @@ public class Pond : Image
             }
         foreach (var q in dots) for (int a = 0; a < q.Z; a++) for (int b = 0; b < q.Z; b++) Set(q.X + a, q.Y + b, q.Z > 1 ? water[0] : Foam);
         picture.WritePixels(new Int32Rect(0, 0, W, H), px, W * 4, 0);
-        Words = (cx * P, (y - bh * .4) * P, sx * big, sy * big, vis ? Math.Clamp(1 - (y - Surf(W / 2) - 18) / 20, 0, 1) : 0); Drawn?.Invoke();
+        Words = (cx * P, (y - bh * .4) * P, sx * big, sy * big, vis ? Math.Clamp(mode == Mode.Melt ? 1 - (y - Surf(W / 2) - 10) / 14 : 1 - (y - Surf(W / 2) - 22) / 20, 0, 1) : 0); Drawn?.Invoke();
     }
 
     void Draw(Lantern l, int[] water)

@@ -36,7 +36,7 @@ $('pick').onchange=async e=>{const fs=[...e.target.files];if(!fs.length||busy)re
  busy=e.target.disabled=false};
 
 // ---- from the PC
-const got=async t=>{next('in',.9,()=>{say(t);ball('\u2713','Got it',1)});await wait(4200);ball('Drop','Choose files');busy=$('pick').disabled=false};
+const got=async t=>{next('in',.9,()=>{say(t);ball('\u2713','Got it',1)});await wait(5400);ball('Drop','Choose files');busy=$('pick').disabled=false};
 const coming=()=>{busy=$('pick').disabled=true;say('Coming from your PC');if(!still)P.out()};
 let seen='',had=-1,soon=0,lost=0;
 const picture=f=>new Promise(done=>{const i=new Image;i.alt=f.name;i.onload=()=>done(1);i.onerror=()=>{i.remove();$('files').append(row(f));done(0)};i.src=K+'/get/'+f.i+'?show'+f.at;$('pics').append(i)});

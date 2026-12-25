@@ -183,7 +183,7 @@ import SwiftUI
         let c0 = Pond.hours[hour]!, sky = c0.sky, water = c0.sea, hill = c0.hill, warm = Pond.warm, night = hour == "night", dusk = hour == "dusk", morning = hour == "morning"
         let top0 = Double(sea), deep = Double(H - sea), k = dropHeight / block / 298, cx = Double(W) / 2 + 1.3 * sn(t * 0.6), sy = 1 + squash, sx = 1 - squash * 0.8
         let bh = 292 * k * sy, top = y - bh, lean = 0.05 * sn(t * 0.6 + 1), vis = mode != .away, glow = vis ? max(0, 1 - abs(y - top0 - 9) / 90) : 0
-        let ox = (Double(W) * 0.79).rounded(), oy = dusk ? top0 - 26 : morning ? top0 - 34 : (Double(H) * 0.17).rounded(), or: Double = dusk ? 13 : 9, orb: UInt32 = night ? 0xeef4dc : dusk ? 0xffd08c : 0xfff6cd
+        let ox = (Double(W) * 0.79).rounded(), oy = dusk ? top0 - 26 : morning ? top0 - 34 : (Double(H) * 0.22).rounded(), or: Double = dusk ? 13 : 9, orb: UInt32 = night ? 0xeef4dc : dusk ? 0xffd08c : 0xfff6cd
         let touch = min(1, max(0, (y - surf(Double(W / 2)) + 1) / 5)), wet = wetness > 0.5
         var sf = [Int](repeating: 0, count: W), h1 = [Double](repeating: 0, count: W), h2 = h1
         for x in 0..<W {

@@ -68,7 +68,10 @@ final class DropCoreTests: XCTestCase {
         #if os(macOS)
         let pcIn = dir("pc"), phoneIn = dir("phone"), log = Log(), big = make("from pc é.bin", 2_000_000), (r, _) = try box(phoneIn, log: log); defer { r.stop() }
         let d = Discovery(name: "iPhone é", tcpPort: r.port, every: 0.5, bindTo: "127.0.0.2", targets: { ["127.0.0.1"] }) { p in log.with { $0.peers = p } }; try d.start()
-        let pc = Process(); pc.executableURL = URL(fileURLWithPath: "/usr/bin/env"); pc.arguments = ["dotnet", dll, "peer", pcIn.path, big.path, "Laptop"]; try pc.run(); defer { pc.terminate() }
+        let pc = Process(); pc.executableURL = URL(fileURLWithPath: "/usr/bin/env"); pc.arguments = ["dotnet", dll, "peer", pcIn.path, big.path, "Laptop"]; // Its own output file: with the test's output it would keep "swift test" waiting after the test has ended.
+        let said = dir("said").appendingPathComponent("pc.txt"); FileManager.default.createFile(atPath: said.path, contents: nil); let out = try FileHandle(forWritingTo: said)
+        pc.standardInput = FileHandle.nullDevice; pc.standardOutput = out; pc.standardError = out; try pc.run()
+        defer { kill(pc.processIdentifier, SIGKILL); pc.waitUntilExit(); print("the computer said:", (try? String(contentsOf: said, encoding: .utf8)) ?? "") }
         XCTAssertTrue(until(20) { log.with { !$0.peers.isEmpty } }, "the phone doesn't see the computer"); let peer = try XCTUnwrap(log.with { $0.peers.first }); XCTAssertEqual(peer.name, "Laptop")
         let f = [make("IMG é.HEIC", 3_000_000), make("empty.txt", 0)]; try sendFiles(f, to: peer, from: "iPhone é")
         for u in f { XCTAssertEqual(try Data(contentsOf: u), try Data(contentsOf: pcIn.appendingPathComponent(u.lastPathComponent))) }

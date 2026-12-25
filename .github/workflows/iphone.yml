@@ -16,13 +16,17 @@ jobs:
       - name: Build the computer side
         run: dotnet build tests -o peer && sudo ifconfig lo0 alias 127.0.0.2
       - name: Test the phone's network code against it
-        run: DROP_PEER="$PWD/peer/Drop.Tests.dll" swift test --package-path ios
+        timeout-minutes: 20
+        run: DROP_PEER="$PWD/peer/Drop.Tests.dll" bash ios/run-tests.sh
       - name: Get xtool
+        if: ${{ !cancelled() }}   # also after a failed test, so one run shows every problem
         run: |
           curl -fsSL https://github.com/xtool-org/xtool/releases/download/1.26.0/xtool.app.zip -o xtool.zip
           echo "19f1a14f029c3df798c9b203779c67cfb87eafe6191ad89fa8d8f2155da28329  xtool.zip" | shasum -a 256 -c
           ditto -xk xtool.zip "$RUNNER_TEMP/xtool" && find "$RUNNER_TEMP/xtool" -maxdepth 5 -name xtool -type f
       - name: Build the app with xtool
+        id: app
+        if: ${{ !cancelled() }}
         working-directory: ios
         run: |
           X=$(find "$RUNNER_TEMP/xtool" -path '*MacOS*' -type f -perm +111 | head -1)
@@ -30,6 +34,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/out" && cp xtool/*.ipa "$RUNNER_TEMP/out/"
           "$X" dev build --triple arm64-apple-ios-simulator && ls -la xtool
       - name: Run it on a pretend iPhone
+        if: ${{ !cancelled() && steps.app.outcome == 'success' }}
         run: |
           xcrun simctl list devices available | grep iPhone | head -20
           ID=$(xcrun simctl list devices available | grep -m1 -oE 'iPhone [^(]*\([0-9A-F-]{36}' | grep -oE '[0-9A-F-]{36}$')

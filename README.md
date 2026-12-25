@@ -17,7 +17,7 @@ Send files between your Windows PC and your phone, or between two PCs, over your
 ## What it does
 
 - **Always ready:** close or minimise the window and Drop waits next to the clock, where it still receives files. The window opens by itself when someone wants to send you files, and photos from a remembered phone just arrive. Click the icon to open Drop, right-click it to start Drop with Windows or to quit.
-- **Windows to Windows:** open Drop on both computers, tap the drop (or drag files and folders onto the window), then tap the other computer. The other side sees who is sending what and accepts or declines.
+- **Windows to Windows:** open Drop on both computers, tap the drop to choose files, or "Choose a folder" (you can also drag either onto the window), then tap the other computer. The other side sees who is sending what and accepts or declines.
 - **iPhone or Android, no app needed:** tap "Your phone" and scan the QR code. The page that opens can send photos and files to the computer, shows the pictures you chose so you can hold one to save it, and downloads other files. Tick "Remember my phone" and you scan only once.
 
 ![Choosing a computer, sending, and being asked about a file](docs/drop.png)

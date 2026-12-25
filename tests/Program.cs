@@ -25,7 +25,7 @@ var me = new Identity(); Task Give(Transfer t, IReadOnlyList<string> files, Acti
 Peer To(Transfer t) => new("x", "Test PC", IPAddress.Loopback, t.Port);
 async Task<string> Fails(Func<Task> f) { try { await f(); } catch (InvalidOperationException e) { return e.Message; } throw new Exception("should have failed"); }
 async Task<bool> Until(Func<bool> f, int ms = 6000) { for (int i = 0; i < ms / 50; i++) { if (f()) return true; await Task.Delay(50); } return f(); }
-async Task Raw(Transfer t, string header, byte[] body) { using var c = new TcpClient(); await c.ConnectAsync(IPAddress.Loopback, t.Port); var s = await Secure.Send(c.GetStream(), me, default); try { await s.WriteAsync(Encoding.UTF8.GetBytes(header + "\ngo\n")); await Task.Delay(300); await s.WriteAsync(body); } catch (IOException) { } await Task.Delay(300); }
+async Task Raw(Transfer t, string header, byte[] body) { using var c = new TcpClient(); await c.ConnectAsync(IPAddress.Loopback, t.Port); var s = await Secure.Send(c.GetStream(), me, "Test PC", default); try { await s.WriteAsync(Encoding.UTF8.GetBytes(header + "\ngo\n")); await Task.Delay(300); await s.WriteAsync(body); } catch (IOException) { } await Task.Delay(300); }
 
 // Sits between two copies of Drop, writes down what goes past and may change it. 0 is from the sender, 1 is from the receiver.
 (int Port, List<byte>[] Heard) Between(Transfer t, Action<int, (int At, byte[] Data)> touch)
@@ -124,6 +124,21 @@ await Test("both screens show the same code once, then the devices know each oth
     using (var t = Pc(new Identity())) { await Go(t, phone); Is(seen.Count == 3 && seen[2].EndsWith('!') && asked[4] + "!" == seen[2] && seen[2] != seen[0], "a computer that was replaced"); }
     File.WriteAllText(keep, "broken"); Is(!new Identity(keep).Knows(phone.Public) && new Identity(keep).Public.SequenceEqual(new Identity(keep).Public), "a broken file");
 });
+await Test("a known device can't pass itself off as another one", async () =>
+{
+    string a = Dir(), b = Dir(); var f = Make(a, "x", 10); var i = new Identity(); var friend = new Identity(); var phone = new Identity(); var seen = new List<string>(); var from = new List<string>();
+    Transfer At(Identity who) { var t = new Transfer { Me = new(who), Inbox = new Inbox(b), Ask = (o, _) => { from.Add(o.From + (o.Code == null ? "" : " new")); return Task.FromResult(true); } }; t.Start(0); return t; }
+    Task Go(Transfer t, string name, bool same = true) => Transfer.Send(new("x", name, IPAddress.Loopback, t.Port), "Me", i, [f], (c, _) => { seen.Add(name + (c.Changed ? "!" : "")); return Task.FromResult(same); }, null, default);
+    using var one = At(friend); using var two = At(phone); await Go(one, "Laptop"); await Go(two, "iPhone"); await Go(one, "Laptop"); await Go(two, "iPhone"); Is(seen.Count == 2, "asked too often");
+    Is((await Fails(() => Go(one, "iPhone", false))).Contains("codes were different") && seen.Count == 3 && seen[2] == "iPhone!", "files went to the wrong device");
+    await Go(one, "Work laptop"); await Go(one, "Work laptop"); Is(seen.Count == 4 && seen[3] == "Work laptop", "a new name needs the code once");
+    using var mine = At(i); from.Clear(); await Transfer.Send(new("x", "Me", IPAddress.Loopback, mine.Port), "iPhone", friend, [f], (_, _) => Task.FromResult(true), null, default); Is(from[0] == "iPhone (was Work laptop)", "shown as " + from[0]);
+});
+await Test("files that Windows acts on without opening them are made harmless", () =>
+{
+    foreach (var (x, o) in new[] { ("a.url", "a.url_"), ("b.LNK", "b.LNK_"), ("c.library-ms", "c.library-ms_"), ("d.scf", "d.scf_"), ("e.searchConnector-ms", "e.searchConnector-ms_"), ("Desktop.ini", "Desktop.ini_"), ("curl.txt", "curl.txt"), ("my.ini", "my.ini") }) Is(Inbox.SafeName(x) == o, $"{x} -> {Inbox.SafeName(x)}");
+    Is(Inbox.SafeName(new string('a', 400) + ".url").EndsWith(".url_"), "long"); return Task.CompletedTask;
+});
 await Test("different codes: nothing is sent, and nobody is remembered", async () =>
 {
     string a = Dir(), b = Dir(); using var t = Box(b); var who = new Identity(); var f = Make(a, "x", 10); int times = 0; string? why = null; t.ReceiveFailed += w => why = w;
@@ -154,7 +169,7 @@ await Test("someone in between gets a different code on each screen, and no file
     var spy = Task.Run(async () =>
     {
         using var v = await l.AcceptTcpClientAsync(); await v.GetStream().ReadExactlyAsync(new byte[6]); var s = await Secure.Receive(v.GetStream(), evil, default); var offer = await Net.ReadUntil(s, "\n", 99999, default);
-        using var c = new TcpClient(); await c.ConnectAsync(IPAddress.Loopback, t.Port); var r = await Secure.Send(c.GetStream(), evil, default); await r.WriteAsync(Encoding.UTF8.GetBytes(offer + "\n")); await s.WriteAsync("yes\n"u8.ToArray());
+        using var c = new TcpClient(); await c.ConnectAsync(IPAddress.Loopback, t.Port); var r = await Secure.Send(c.GetStream(), evil, "PC", default); await r.WriteAsync(Encoding.UTF8.GetBytes(offer + "\n")); await s.WriteAsync("yes\n"u8.ToArray());
         try { stolen = await s.ReadAsync(new byte[100]); } catch (IOException) { } l.Stop();
     });
     Is((await Fails(() => Transfer.Send(new("x", "PC", IPAddress.Loopback, ((IPEndPoint)l.LocalEndpoint).Port), "me", new Identity(), [Make(a, "x", 10)], async (c, _) => { here = c.Code; await Until(() => there != null); return here == there; }, null, default))).Contains("different"), "message");

@@ -63,6 +63,7 @@ public final class Receiver: @unchecked Sendable {
             }
             let met = try c.meetAsReceiver(me); var offer = try JSONDecoder().decode(Offer.self, from: c.readLine(max: Offer.maxHeader)).checked(); c.limit(30)
             if met.new { offer.code = met.code; offer.changed = me.knowsOther(offer.from, met.them) }
+            else if let was = me.nameOf(met.them), was != offer.from { offer.from += " (was \(was))" }
             guard busy.try() else { return try c.say("busy") }
             defer { busy.unlock() }
             guard inbox.hasRoom(for: offer.total) else { return try c.say("full") }
@@ -88,7 +89,7 @@ public func sendFiles(_ files: [URL], to peer: Peer, from me: String, as identit
         // Apple can hand out "é" as two characters. Windows would show that name oddly and not find it when searching.
         let items = try files.map { u in FileItem(name: u.lastPathComponent.precomposedStringWithCanonicalMapping, size: (try FileManager.default.attributesOfItem(atPath: u.path)[.size] as? Int64) ?? 0) }
         let offer = Offer(from: me, files: items), c = try Connection.open(peer.address, peer.port, seconds: 6, stopper: stopper)
-        c.limit(10); let met = try c.meetAsSender(identity); try c.write(JSONEncoder().encode(offer) + [10]); c.limit(90)
+        c.limit(10); let met = try c.meetAsSender(identity, peer.name); try c.write(JSONEncoder().encode(offer) + [10]); c.limit(90)
         var ask: Compare?; if met.new { ask = Compare(peer.name, met.code, identity.knowsOther(peer.name, met.them)); compare(ask!) }
         // The other side may say no while the person is still comparing the codes.
         let end = Date().addingTimeInterval(110)

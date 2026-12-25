@@ -64,7 +64,7 @@ A file is written to a `.part` file and gets its real name only after the checks
 - **Keys:** HKDF makes one key for each direction and the six digits, from the shared secret and the hash of messages 1 to 3. The new keys are gone after the transfer, so a stolen lasting key can't open an old recording.
 - **Why the promise:** six digits are few. Without the promise, someone in between could try keys until both screens show the same digits. Now they have one guess in a million, and a wrong guess shows different codes.
 - **When the code is shown:** if either side doesn't know the other. The sender's user confirms it before file contents leave. File names and sizes are in the offer, so in that first meeting somebody in between could see those.
-- **After that:** the lasting keys, kept in `%LOCALAPPDATA%\Drop\devices.json` on Windows and in the app's own folder on an iPhone, prove who is who. Delete that file to forget every device.
+- **After that:** the lasting keys, kept in `%LOCALAPPDATA%\Drop\devices.json` on Windows and in the app's own folder on an iPhone, prove who is who. A known device that suddenly uses another name has to show the code again, so it can't pass itself off as your phone. Delete that file to forget every device.
 - **Records:** 4 bytes with the length, the encrypted bytes, and a 16-byte tag. The length is authenticated too, and the nonce counts up, so a changed, repeated, missing or swapped record ends the transfer.
 
 What it doesn't do: hide that two devices talk, or how much; protect the page behind the QR code; or help when someone can already read files in your user account.

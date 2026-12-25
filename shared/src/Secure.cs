@@ -34,14 +34,15 @@ public sealed class Secure : Stream
     }
 
     /// <summary>The sender's side. It first promises its key without showing it, so that nobody in between can search for keys that give the same code twice.</summary>
-    public static Task<Secure> Send(Stream wire, Identity me, CancellationToken ct) => Guard(async () =>
+    /// <param name="name">Who the person chose. A device that is known by another name counts as new, or it could pass itself off as this one.</param>
+    public static Task<Secure> Send(Stream wire, Identity me, string name, CancellationToken ct) => Guard(async () =>
     {
         using var mine = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256); var open = Open(mine); var promise = Promise(open);
         await wire.WriteAsync((byte[])[.. Encoding.ASCII.GetBytes(Hello), .. promise], ct);
         var theirs = await Read(wire, Opening, ct); await wire.WriteAsync(open, ct);
         var talk = Talk(promise, theirs, open); var s = new Secure(wire, Agree(mine, theirs), talk, true);
         s.Meet(await Read(s, Identity.KeySize + Identity.SignatureSize, ct), "receiver", talk);
-        bool known = me.Knows(s.Them); await s.WriteAsync((byte[])[.. me.Public, .. Sign(me, "sender", talk), known ? (byte)1 : (byte)0], ct);
+        bool known = me.NameOf(s.Them) == name; await s.WriteAsync((byte[])[.. me.Public, .. Sign(me, "sender", talk), known ? (byte)1 : (byte)0], ct);
         s.New = !known | (await Read(s, 1, ct))[0] != 1; return s;
     });
 

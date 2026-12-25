@@ -68,6 +68,7 @@ public class Transfer : IDisposable
             using var s = link;
             using (var t = Net.Limit(stop.Token, 10)) offer = Read(JsonSerializer.Deserialize<Offer>(await Net.ReadUntil(s, "\n", MaxHeader, t.Token)));
             if (s.New) offer = offer with { Code = s.Code, Changed = Me.Value.KnowsOther(offer.From, s.Them) };
+            else if (Me.Value.NameOf(s.Them) is { } was && was != offer.From) offer = offer with { From = $"{offer.From} (was {was})" };
             if (!(mine = one.Wait(0))) { await Say(s, "busy"); return; }
             if (!Inbox.HasRoomFor(offer.Total)) { await Say(s, "full"); return; }
             using (var t = Net.Limit(stop.Token, AnswerTime.TotalSeconds))
@@ -133,7 +134,7 @@ public class Transfer : IDisposable
         try
         {
             using (var t = Net.Limit(ct, 6)) await c.ConnectAsync(to.Address, to.Port, t.Token);
-            Secure link; using (var t = Net.Limit(ct, 10)) link = await Secure.Send(c.GetStream(), me, t.Token);
+            Secure link; using (var t = Net.Limit(ct, 10)) link = await Secure.Send(c.GetStream(), me, to.Name, t.Token);
             using var s = link; await s.WriteAsync(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(offer) + "\n"), ct);
             using var asking = Net.Limit(ct, 110); var check = s.New ? same(new(to.Name, s.Code, me.KnowsOther(to.Name, s.Them)), asking.Token) : Task.FromResult(true);
             string answer;

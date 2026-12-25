@@ -34,11 +34,12 @@ extension Connection {
     private static let opening = Identity.keySize + 32, card = Identity.keySize + Identity.signatureSize
 
     /// The sender's side. It first promises its key without showing it, so that nobody in between can search for keys that give the same code twice.
-    func meetAsSender(_ me: Identity) throws -> Met {
+    /// `name` is who the person chose. A device that is known by another name counts as new, or it could pass itself off as this one.
+    func meetAsSender(_ me: Identity, _ name: String) throws -> Met {
         let mine = P256.KeyAgreement.PrivateKey(), open = Connection.open(mine), promise = Connection.promise(open)
         try write(Connection.hello + promise); let theirs = try read(exactly: Connection.opening); try write(open)
         let talk = Connection.talk(promise, receiver: theirs, sender: open); try start(mine, theirs, talk, sender: true)
-        let them = try check(read(exactly: Connection.card), "receiver", talk), known = me.knows(them)
+        let them = try check(read(exactly: Connection.card), "receiver", talk), known = me.nameOf(them) == name
         try write(me.publicKey + sign(me, "sender", talk) + Data([known ? 1 : 0])); let theyKnow = try read(exactly: 1) == Data([1])
         return Met(code: seal!.code, them: them, new: !known || !theyKnow)
     }

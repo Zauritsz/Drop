@@ -10,6 +10,9 @@ public class Inbox(string folder)
     static readonly HashSet<string> Reserved = new(StringComparer.OrdinalIgnoreCase)
         { "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9" };
 
+    // Windows reads these as soon as it shows the folder, and they can make it sign in to a stranger's computer.
+    static readonly string[] Acts = [".lnk", ".url", ".scf", ".library-ms", ".searchconnector-ms", ".search-ms", "desktop.ini"];
+
     /// <summary>Turns any name from the network into a plain file name: no folders, no odd characters, no device names.</summary>
     public static string SafeName(string? name)
     {
@@ -18,6 +21,7 @@ public class Inbox(string folder)
         name = new string(name.Select(c => char.IsControl(c) || "<>:\"|?*".Contains(c) || char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.Format ? '_' : c).ToArray()).Trim().TrimEnd('.', ' ');
         if (name.Length > 120) { var ext = Path.GetExtension(name); if (ext.Length > 20) ext = ""; name = name[..(120 - ext.Length)] + ext; }
         if (name.Trim('.', '_', ' ').Length == 0) name = "file";
+        if (Acts.Any(x => x[0] == '.' ? name.EndsWith(x, StringComparison.OrdinalIgnoreCase) : name.Equals(x, StringComparison.OrdinalIgnoreCase))) name += "_";
         return Reserved.Contains(name.Split('.')[0].Trim()) ? "_" + name : name;
     }
 

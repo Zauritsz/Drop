@@ -40,8 +40,10 @@ public sealed class Identity
     }
 
     public bool Knows(byte[] who) { var k = Convert.ToBase64String(who); lock (known) return known.Any(f => f.Key == k); }
-    /// <summary>A device with this name is known, but with another key.</summary>
-    public bool KnowsOther(string name, byte[] who) { lock (known) return !Knows(who) && known.Any(f => f.Name == name); }
+    /// <summary>The name this device had when the codes were compared.</summary>
+    public string? NameOf(byte[] who) { var k = Convert.ToBase64String(who); lock (known) return known.FirstOrDefault(f => f.Key == k)?.Name; }
+    /// <summary>A device with this name is known, but it isn't this one.</summary>
+    public bool KnowsOther(string name, byte[] who) { lock (known) return NameOf(who) != name && known.Any(f => f.Name == name); }
 
     public void Remember(byte[] who, string name)
     {

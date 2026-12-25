@@ -24,8 +24,10 @@ public final class Identity: @unchecked Sendable {
     }
 
     func knows(_ who: Data) -> Bool { lock.withLock { known.contains { $0.key == who } } }
-    /// A device with this name is known, but with another key.
-    func knowsOther(_ name: String, _ who: Data) -> Bool { lock.withLock { !knows(who) && known.contains { $0.name == name } } }
+    /// The name this device had when the codes were compared.
+    func nameOf(_ who: Data) -> String? { lock.withLock { known.first { $0.key == who }?.name } }
+    /// A device with this name is known, but it isn't this one.
+    func knowsOther(_ name: String, _ who: Data) -> Bool { lock.withLock { nameOf(who) != name && known.contains { $0.name == name } } }
     func remember(_ who: Data, _ name: String) {
         lock.withLock {
             if known.contains(where: { $0.key == who && $0.name == name }) { return }

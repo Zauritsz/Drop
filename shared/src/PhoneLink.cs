@@ -87,7 +87,7 @@ public class PhoneLink : IDisposable
 
     const string Page = """
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#151a3e"><title>Drop</title>
-<style>:root{color-scheme:dark;--ink:#f4f3ff;--soft:#b4b8d6;--line:#2b3155;--light:#c9c5ff}*{box-sizing:border-box}html{background:#0c1024}
+<style>:root{color-scheme:dark;--ink:#f4f3ff;--soft:#b4b8d6;--line:#2b3155;--light:#c9c5ff}*{box-sizing:border-box}html{background:#0c1024;overflow-x:clip}
 body{margin:0;min-height:100vh;min-height:100dvh;overflow-x:clip;padding:24px 20px calc(40px + env(safe-area-inset-bottom));background:radial-gradient(130% 440px at 50% 210px,#1d2150,#12163a 55%,#0c1024) no-repeat;color:var(--ink);font:17px/1.45 -apple-system,system-ui,"Segoe UI",sans-serif}main{max-width:440px;margin:auto}
 .pond{position:relative;display:grid;place-items:center;height:330px}.pond::before,.pond::after{content:"";position:absolute;border-radius:50%;border:1.5px solid #8f88ff4d;width:290px;height:290px}.pond::after{border:1px solid #8f88ff26;width:400px;height:400px}
 label{position:relative;z-index:1;display:grid;place-content:center;text-align:center;width:184px;height:184px;border-radius:50%;cursor:pointer;-webkit-tap-highlight-color:transparent;background:radial-gradient(60% 42% at 62% 102%,#b9b3ff99,#b9b3ff00),radial-gradient(circle at 34% 24%,#a9a2ff,#6a5ff3 32%,#463ad0 72%,#2c2392);box-shadow:0 0 70px #5b50ee8c;transition:transform .2s cubic-bezier(.3,1.6,.5,1)}

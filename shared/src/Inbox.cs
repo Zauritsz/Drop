@@ -14,6 +14,7 @@ public class Inbox(string folder)
     public static string SafeName(string? name)
     {
         name = (name ?? "").Replace('\\', '/').Split('/')[^1];
+        try { name = name.Normalize(); } catch (ArgumentException) { }   // Apple can send "é" as two characters, which Windows shows oddly
         name = new string(name.Select(c => char.IsControl(c) || "<>:\"|?*".Contains(c) || char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.Format ? '_' : c).ToArray()).Trim().TrimEnd('.', ' ');
         if (name.Length > 120) { var ext = Path.GetExtension(name); if (ext.Length > 20) ext = ""; name = name[..(120 - ext.Length)] + ext; }
         if (name.Trim('.', '_', ' ').Length == 0) name = "file";

@@ -77,7 +77,7 @@ await Test("a name can't escape the folder", async () =>
 });
 await Test("odd names become safe names", () =>
 {
-    foreach (var (i, o) in new[] { ("CON.txt", "_CON.txt"), ("a:b?.txt", "a_b_.txt"), ("..", "file"), ("", "file"), ("x. . ", "x"), ("nul", "_nul"), ("ok.txt", "ok.txt"), ("photo\u202Egpj.exe", "photo_gpj.exe") }) Is(Inbox.SafeName(i) == o, $"{i} -> {Inbox.SafeName(i)}");
+    foreach (var (i, o) in new[] { ("CON.txt", "_CON.txt"), ("a:b?.txt", "a_b_.txt"), ("..", "file"), ("", "file"), ("x. . ", "x"), ("nul", "_nul"), ("ok.txt", "ok.txt"), ("e\u0301.jpg", "\u00E9.jpg"), ("photo\u202Egpj.exe", "photo_gpj.exe") }) Is(Inbox.SafeName(i) == o, $"{i} -> {Inbox.SafeName(i)}");
     Is(Inbox.SafeName(new string('a', 400) + ".jpg") is { Length: 120 } s && s.EndsWith(".jpg"), "long"); return Task.CompletedTask;
 });
 await Test("an existing file is never overwritten", async () =>

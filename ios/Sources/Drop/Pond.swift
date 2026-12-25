@@ -1,3 +1,4 @@
+#if os(iOS)
 import SwiftUI
 
 /// The pond behind everything: a low-bit picture drawn pixel by pixel. The water is a row of springs, so it answers
@@ -271,3 +272,4 @@ import SwiftUI
         if l.glow > 0.1 { for i in [1, 3, 5] { for j in 0..<w where Pond.dither[(i & 3) * 4 + (j & 3)] < 0.45 * l.glow - Double(i) * 0.07 { set(x0 + Double(j) + 1.5 * sn(Double(i) * 0.8 + t * 1.5), y0 + Double(z + 3 + i), Pond.warm[2]) } } }
     }
 }
+#endif

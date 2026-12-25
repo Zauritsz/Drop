@@ -1,3 +1,5 @@
+#if os(iOS)
+import DropCore
 import SwiftUI
 
 extension Color {
@@ -86,3 +88,4 @@ struct PondView: View {
 
 /// No look of its own, also not while it is switched off: the pond draws it.
 struct Bare: ButtonStyle { func makeBody(configuration c: Configuration) -> some View { c.label } }
+#endif

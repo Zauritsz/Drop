@@ -11,7 +11,11 @@ extension Color {
 struct MainView: View {
     @EnvironmentObject var m: Model
     @State private var photos: [PhotosPickerItem] = []
-    @State private var pickPhotos = false, pickFiles = false, showInbox = false, naming = false, newName = ""
+    @State private var pickPhotos = false
+    @State private var pickFiles = false
+    @State private var showInbox = false
+    @State private var naming = false
+    @State private var newName = ""
 
     var body: some View {
         VStack(spacing: 0) {

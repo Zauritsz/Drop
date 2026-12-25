@@ -67,7 +67,8 @@ public final class Receiver: @unchecked Sendable {
 public func sendFiles(_ files: [URL], to peer: Peer, from me: String, stopper: Stopper = .init(), progress: (Progress) -> Void = { _ in }) throws {
     guard (1...Offer.maxFiles).contains(files.count) else { throw DropError.said("Choose 1 to \(Offer.maxFiles) files.") }
     do {
-        let items = try files.map { u in FileItem(name: u.lastPathComponent, size: (try FileManager.default.attributesOfItem(atPath: u.path)[.size] as? Int64) ?? 0) }
+        // Apple can hand out "é" as two characters. Windows would show that name oddly and not find it when searching.
+        let items = try files.map { u in FileItem(name: u.lastPathComponent.precomposedStringWithCanonicalMapping, size: (try FileManager.default.attributesOfItem(atPath: u.path)[.size] as? Int64) ?? 0) }
         let offer = Offer(from: me, files: items), c = try Connection.open(peer.address, peer.port, seconds: 6, stopper: stopper)
         try c.write(JSONEncoder().encode(offer) + [10]); c.limit(90)
         switch String(decoding: try c.readLine(max: 64), as: UTF8.self) {

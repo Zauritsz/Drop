@@ -10,11 +10,11 @@ final class DropCoreTests: XCTestCase {
     final class Log: @unchecked Sendable { let lock = NSLock(); var got: [URL] = [], failed: [String] = [], withdrawn = 0, peers: [Peer] = []; func with<T>(_ f: (Log) -> T) -> T { lock.withLock { f(self) } } }
     func dir(_ n: String) -> URL { let u = root.appendingPathComponent(n); try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true); return u }
     func make(_ n: String, _ size: Int) -> URL { let u = dir("out").appendingPathComponent(n); try! Data((0..<size).map { _ in UInt8.random(in: 0...255) }).write(to: u); return u }
-    func box(_ to: URL, yes: Bool? = true, time: Double = 60, log: Log = Log()) throws -> (Receiver, Peer) {
+    func box(_ to: URL, yes: Bool? = true, time: Double = 60, on address: String = "127.0.0.1", log: Log = Log()) throws -> (Receiver, Peer) {
         let r = Receiver(inbox: Inbox(folder: to), answerTime: time) { e in
             switch e { case .asks(let q): if let yes { q.answer(yes) }; case .received(let u, _): log.with { $0.got += u }; case .failed(let s): log.with { $0.failed.append(s) }; case .withdrawn: log.with { $0.withdrawn += 1 }; case .progress: break }
         }
-        try r.start(address: "127.0.0.1", port: 0); return (r, Peer(id: "x", name: "Test PC", address: "127.0.0.1", port: r.port))
+        try r.start(address: address, port: 0); return (r, Peer(id: "x", name: "Test PC", address: address, port: r.port))
     }
     func until(_ s: Double = 6, _ f: () -> Bool) -> Bool { let end = Date().addingTimeInterval(s); while Date() < end { if f() { return true }; usleep(50000) }; return f() }
     func message(_ f: () throws -> Void) -> String { do { try f(); return "it worked" } catch { return error.localizedDescription } }
@@ -66,7 +66,7 @@ final class DropCoreTests: XCTestCase {
     func testAgainstTheComputerVersion() throws {
         guard let dll = ProcessInfo.processInfo.environment["DROP_PEER"] else { throw XCTSkip("set DROP_PEER to Drop.Tests.dll") }
         #if os(macOS)
-        let pcIn = dir("pc"), phoneIn = dir("phone"), log = Log(), big = make("from pc é.bin", 2_000_000), (r, _) = try box(phoneIn, log: log); defer { r.stop() }
+        let pcIn = dir("pc"), phoneIn = dir("phone"), log = Log(), big = make("from pc é.bin", 2_000_000), (r, _) = try box(phoneIn, on: "127.0.0.2", log: log); defer { r.stop() }
         let d = Discovery(name: "iPhone é", tcpPort: r.port, every: 0.5, bindTo: "127.0.0.2", targets: { ["127.0.0.1"] }) { p in log.with { $0.peers = p } }; try d.start()
         let pc = Process(); pc.executableURL = URL(fileURLWithPath: "/usr/bin/env"); pc.arguments = ["dotnet", dll, "peer", pcIn.path, big.path, "Laptop"]; // Its own output file: with the test's output it would keep "swift test" waiting after the test has ended.
         let said = dir("said").appendingPathComponent("pc.txt"); FileManager.default.createFile(atPath: said.path, contents: nil); let out = try FileHandle(forWritingTo: said)
@@ -75,7 +75,7 @@ final class DropCoreTests: XCTestCase {
         XCTAssertTrue(until(20) { log.with { !$0.peers.isEmpty } }, "the phone doesn't see the computer"); let peer = try XCTUnwrap(log.with { $0.peers.first }); XCTAssertEqual(peer.name, "Laptop")
         let f = [make("IMG é.HEIC", 3_000_000), make("empty.txt", 0)]; try sendFiles(f, to: peer, from: "iPhone é")
         for u in f { XCTAssertEqual(try Data(contentsOf: u), try Data(contentsOf: pcIn.appendingPathComponent(u.lastPathComponent))) }
-        XCTAssertTrue(until(20) { log.with { !$0.got.isEmpty } }, "the computer doesn't see the phone"); XCTAssertEqual(try Data(contentsOf: log.with { $0.got[0] }), try Data(contentsOf: big)); d.stop()
+        XCTAssertTrue(until(20) { log.with { !$0.got.isEmpty } }, "the computer doesn't see the phone"); XCTAssertEqual(try Data(contentsOf: XCTUnwrap(log.with { $0.got.first })), try Data(contentsOf: big)); d.stop()
         #endif
     }
 }

@@ -4,7 +4,7 @@ import XCTest
 
 final class DropCoreTests: XCTestCase {
     var root: URL!; let me = Identity()
-    func give(_ f: [URL], _ p: Peer, _ s: Stopper = Stopper(), _ g: (Progress) -> Void = { _ in }) throws { try sendFiles(f, to: p, from: "me", as: me, stopper: s, compare: { $0.answer(true) }, progress: g) }
+    func give(_ f: [URL], _ p: Peer, _ s: Stopper = Stopper(), _ g: (DropCore.Progress) -> Void = { _ in }) throws { try sendFiles(f, to: p, from: "me", as: me, stopper: s, compare: { $0.answer(true) }, progress: g) }
     override func setUp() { root = FileManager.default.temporaryDirectory.appendingPathComponent("drop-" + UUID().uuidString); try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true) }
     override func tearDown() { try? FileManager.default.removeItem(at: root) }
 

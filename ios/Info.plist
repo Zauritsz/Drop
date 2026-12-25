@@ -5,7 +5,7 @@
     <key>CFBundleDisplayName</key>
     <string>Drop</string>
     <key>CFBundleShortVersionString</key>
-    <string>0.1</string>
+    <string>0.5</string>
     <key>NSLocalNetworkUsageDescription</key>
     <string>Drop looks for your own computers on this Wi-Fi and sends files straight to them.</string>
     <key>NSPhotoLibraryAddUsageDescription</key>

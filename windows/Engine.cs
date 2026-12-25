@@ -11,6 +11,8 @@ sealed class Engine : IDisposable
 
     public Inbox Inbox { get; } = new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "Drop"));
     public Transfer Transfer { get; }
+    /// <summary>This computer's own key and the devices it knows. Loaded at the first transfer, so that waiting stays small.</summary>
+    public Lazy<Identity> Identity { get; } = new(() => new(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(KeyFile)!, Net.LocalOnly ? $"devices-test-{Me}.json" : "devices.json")));
     public Discovery? Discovery { get; private set; }
     public PhoneLink? Phone { get; private set; }
     /// <summary>Why Drop can't receive, if it can't.</summary>
@@ -28,7 +30,7 @@ sealed class Engine : IDisposable
 
     public Engine()
     {
-        Transfer = new Transfer { Inbox = Inbox, Ask = (o, ct) => Ask!(o, ct) };
+        Transfer = new Transfer { Inbox = Inbox, Me = Identity, Ask = (o, ct) => Ask!(o, ct) };
         Transfer.Receiving += p => Moved(p, false);
         Transfer.Received += (f, from) => { moving = false; Received?.Invoke(f, from, true); };
         Transfer.ReceiveFailed += why => { moving = false; Failed?.Invoke(why); };

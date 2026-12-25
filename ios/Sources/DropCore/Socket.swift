@@ -24,9 +24,9 @@ public func isLan(_ ip: String) -> Bool {
     return b[0] == 10 || b[0] == 127 || (b[0] == 172 && (16...31).contains(b[1])) || (b[0] == 192 && b[1] == 168) || (b[0] == 169 && b[1] == 254)
 }
 
-/// A plain blocking TCP connection. Every transfer runs on its own thread.
+/// A blocking TCP connection, encrypted from the moment there is a `seal`. Every transfer runs on its own thread.
 final class Connection: @unchecked Sendable {
-    let fd: Int32
+    let fd: Int32; var seal: Seal?; private var ready = Data()
     init(_ fd: Int32) { self.fd = fd; turnOn(fd, SO_NOSIGPIPE); turnOn(fd, TCP_NODELAY, level: IPPROTO_TCP); limit(30) }
     deinit { close(fd) }
 
@@ -48,7 +48,25 @@ final class Connection: @unchecked Sendable {
     /// The other side says nothing while it waits, so an end of stream means it left.
     var hungUp: Bool { var b: UInt8 = 0; return recv(fd, &b, 1, MSG_PEEK | MSG_DONTWAIT) == 0 }
 
+    /// There is something to read, or the other side left.
+    var hasNews: Bool { var p = pollfd(fd: fd, events: Int16(POLLIN), revents: 0); return !ready.isEmpty || poll(&p, 1, 0) > 0 }
+
     func read(upTo n: Int) throws -> Data {
+        guard let seal else { return try take(upTo: n) }
+        if ready.isEmpty {
+            let head = try take(exactly: 4), size = head.reduce(0) { $0 << 8 | Int($1) }; guard (1...Seal.maxRecord).contains(size) else { throw DropError.unsafe }
+            ready = try seal.open(head, take(exactly: size + Seal.tag))
+        }
+        let d = Data(ready.prefix(n)); ready = ready.dropFirst(d.count); if ready.isEmpty { ready = Data() }; return d
+    }
+    func write(_ d: Data) throws {
+        guard let seal else { return try put(d) }
+        var left = d[...]; while !left.isEmpty { try put(seal.close(Data(left.prefix(Seal.maxRecord)))); left = left.dropFirst(Seal.maxRecord) }
+    }
+
+    // The same without encryption.
+    private func take(exactly n: Int) throws -> Data { var d = Data(); while d.count < n { d += try take(upTo: n - d.count) }; return d }
+    private func take(upTo n: Int) throws -> Data {
         var d = Data(count: n)
         let got = d.withUnsafeMutableBytes { b in while true { let r = recv(fd, b.baseAddress, n, 0); if r >= 0 || errno != EINTR { return r } } }
         if got == 0 { throw DropError.hungUp }; if got < 0 { throw errno == EAGAIN ? DropError.timedOut : DropError.network }
@@ -59,7 +77,7 @@ final class Connection: @unchecked Sendable {
         var d = Data()
         while true { let b = try read(upTo: 1); if b.first == 10 { return d }; d += b; if d.count >= max { throw DropError.tooLong } }
     }
-    func write(_ d: Data) throws {
+    private func put(_ d: Data) throws {
         try d.withUnsafeBytes { b in
             var sent = 0
             while sent < b.count { let r = send(fd, b.baseAddress! + sent, b.count - sent, 0); if r > 0 { sent += r } else if errno != EINTR { throw errno == EAGAIN ? DropError.timedOut : DropError.network } }

@@ -187,7 +187,7 @@ public partial class MainWindow : Window, IScreen
         if (sending != null) return;
         sending = new(); ShowPeers(); Waiting(true); Say($"Waiting for {p.Name}", "They have to accept first.", "Cancel", () => sending?.Cancel());
         (string, string) end; int count = chosen.Count; bool sent = false;
-        try { await Transfer.Send(p, Me, chosen, x => Show(x, "Sending to " + p.Name, true), sending.Token); end = ($"Sent {Count(count)} to {p.Name}", "The copy was checked and is complete."); sent = true; }
+        try { await Transfer.Send(p, Me, engine.Identity.Value, chosen, Compare, x => Show(x, "Sending to " + p.Name, true), sending.Token); end = ($"Sent {Count(count)} to {p.Name}", "The copy was checked and is complete."); sent = true; }
         catch (OperationCanceledException) { end = ("Cancelled", "Nothing was sent."); }
         catch (Exception e) when (e is InvalidOperationException or IOException or UnauthorizedAccessException) { end = ("Not sent", e.Message); }
         sending.Dispose(); sending = null; ShowPeers(); Done(end.Item1, end.Item2);
@@ -226,14 +226,37 @@ public partial class MainWindow : Window, IScreen
 
     // ---- receiving
 
-    async Task<bool> IScreen.AskUser(Offer o, CancellationToken ct)
+    Task<bool> IScreen.AskUser(Offer o, CancellationToken ct) => Question(() =>
+    {
+        AskTitle.Text = $"{o.From} wants to send you {Count(o.Files.Count)}"; NoButton.Content = "Decline"; YesButton.Content = "Accept";
+        foreach (var f in o.Files.Take(5)) AskFiles.Children.Add(Row(f.Name, Net.Size(f.Size)));
+        if (o.Files.Count > 5) AskFiles.Children.Add(Row($"and {o.Files.Count - 5} more", Net.Size(o.Total) + " in total"));
+        ShowCode(o.Code, o.Code == null ? "Only accept files from someone you know." : Stranger(o.From, o.Changed) + $"Accept only if {o.From} shows the same code.");
+    }, ct);
+
+    // The two haven't met. Nothing leaves this computer before the person says the codes are the same.
+    Task<bool> Compare(Check c, CancellationToken ct) => Question(() =>
+    {
+        AskTitle.Text = $"Does {c.Name} show this code?"; NoButton.Content = "No"; YesButton.Content = "Yes, the same";
+        ShowCode(c.Code, Stranger(c.Name, c.Changed) + "If the codes differ, someone else is answering. You only do this once.");
+    }, ct);
+
+    static string Stranger(string name, bool changed) => changed ? $"This is not the {name} you used before, or Drop was installed again there. " : "";
+    void ShowCode(string? code, string note) { AskCode.Text = code ?? ""; AskCode.Visibility = code == null ? Visibility.Collapsed : Visibility.Visible; AskNote.Text = note; }
+
+    readonly SemaphoreSlim questions = new(1, 1);   // one at a time: files can be offered while something is being sent
+    async Task<bool> Question(Action fill, CancellationToken ct)
+    {
+        await questions.WaitAsync(ct).ConfigureAwait(false);
+        try { return await Put(fill, ct).ConfigureAwait(false); } finally { questions.Release(); }
+    }
+
+    async Task<bool> Put(Action fill, CancellationToken ct)
     {
         var mine = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         await Dispatcher.InvokeAsync(() =>
         {
-            answer = mine; AskTitle.Text = $"{o.From} wants to send you {Count(o.Files.Count)}"; AskFiles.Children.Clear();
-            foreach (var f in o.Files.Take(5)) AskFiles.Children.Add(Row(f.Name, Net.Size(f.Size)));
-            if (o.Files.Count > 5) AskFiles.Children.Add(Row($"and {o.Files.Count - 5} more", Net.Size(o.Total) + " in total"));
+            answer = mine; AskFiles.Children.Clear(); fill();
             AskPanel.Visibility = Visibility.Visible; PhonePanel.Visibility = Visibility.Collapsed; Cover.Visibility = Visibility.Visible; NoButton.Focus();
             bool back = !Seen; popped |= !IsVisible; away.Stop(); Show(); if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal; Topmost = true; if (!back) Activate();
         });
@@ -306,7 +329,7 @@ public partial class MainWindow : Window, IScreen
     void ShowKeep()
     {
         bool kept = KeptKey() != null; KeepBox.IsChecked = kept; PhoneCloseButton.Content = kept ? "Done" : "Close the link";
-        KeepNote.Text = kept ? "Bookmark the page on your phone. It works while Drop is open or waiting next to the clock, for anyone who has the link." : "Use the same Wi-Fi. Anyone with this link can do the same until you close it.";
+        KeepNote.Text = kept ? "Bookmark the page on your phone. It works while Drop is open or waiting next to the clock, for anyone who has the link. This page is not encrypted, so use it at home." : "Use the same Wi-Fi. Anyone with this link can do the same until you close it. This page is not encrypted, so use it at home.";
     }
 
     void Keep_Changed(object s, RoutedEventArgs e)

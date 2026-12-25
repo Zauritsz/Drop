@@ -31,7 +31,8 @@
                 <StackPanel>
                     <TextBlock x:Name="AskTitle" FontFamily="{StaticResource Display}" FontSize="26" FontWeight="Bold" TextWrapping="Wrap"/>
                     <StackPanel x:Name="AskFiles" Margin="0,18,0,0"/>
-                    <TextBlock Foreground="{StaticResource Soft}" Margin="0,16,0,24" TextWrapping="Wrap" Text="Only accept files from someone you know."/>
+                    <TextBlock x:Name="AskCode" FontFamily="{StaticResource Display}" FontSize="44" FontWeight="Bold" TextAlignment="Center" Margin="0,14,0,0" Visibility="Collapsed"/>
+                    <TextBlock x:Name="AskNote" Foreground="{StaticResource Soft}" Margin="0,16,0,24" TextWrapping="Wrap"/>
                     <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
                         <Button x:Name="NoButton" Content="Decline" Click="No_Click"/>

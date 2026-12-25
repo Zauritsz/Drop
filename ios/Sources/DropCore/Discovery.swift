@@ -47,7 +47,7 @@ public final class Discovery: @unchecked Sendable {
         var buf = [UInt8](repeating: 0, count: 1025), a = sockaddr_in(), len = socklen_t(MemoryLayout<sockaddr_in>.size)
         let n = withSockaddr(&a) { s, _ in recvfrom(fd, &buf, buf.count, MSG_DONTWAIT, s, &len) }; let ip = text(a.sin_addr)
         guard n > 0, n <= 1024, isLan(ip), let b = try? JSONDecoder().decode(Beacon.self, from: Data(buf[..<n])), b.app == "drop", b.v == 2, b.id.count == 32, b.id != id, let port = UInt16(exactly: b.port), port > 0 else { return }
-        let p = Peer(id: b.id, name: cleanLabel(b.name), address: ip, port: port)
+        let p = Peer(id: b.id, name: cleanLabel(b.name), address: ip, port: port, old: (b.safe ?? 0) < 3)
         let news: Bool = lock.withLock {
             if b.bye == true { return peers.removeValue(forKey: b.id) != nil }
             if peers.count >= 50 && peers[b.id] == nil { return false }

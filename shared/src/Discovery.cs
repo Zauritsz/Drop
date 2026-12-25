@@ -4,13 +4,14 @@ using System.Text.Json;
 
 namespace Drop.Shared;
 
-public record Peer(string Id, string Name, IPAddress Address, int Port);
+/// <param name="Old">A Drop from before the encryption. It is shown, but never sent to.</param>
+public record Peer(string Id, string Name, IPAddress Address, int Port, bool Old = false);
 
 /// <summary>Finds other computers that have Drop open. Each one calls out on the local network every two seconds.</summary>
 public class Discovery(string name, int tcpPort) : IDisposable
 {
     public const int Port = 8910;
-    record Beacon(string App, int V, string Id, string Name, int Port, bool Bye = false);
+    record Beacon(string App, int V, string Id, string Name, int Port, bool Bye = false, int Safe = 0);
 
     public string Id { get; } = Guid.NewGuid().ToString("N");
     public TimeSpan Every { get; init; } = TimeSpan.FromSeconds(2);
@@ -43,7 +44,7 @@ public class Discovery(string name, int tcpPort) : IDisposable
 
     void Shout(bool bye)
     {
-        var msg = JsonSerializer.SerializeToUtf8Bytes(new Beacon("drop", 2, Id, name, tcpPort, bye));
+        var msg = JsonSerializer.SerializeToUtf8Bytes(new Beacon("drop", 2, Id, name, tcpPort, bye, 3));
         foreach (var (_, broadcast) in Net.Lans())
             To(broadcast);
         // Also straight to everyone we know: an iPhone can't hear a shout to the whole network without a permission from Apple.
@@ -67,7 +68,7 @@ public class Discovery(string name, int tcpPort) : IDisposable
                     else if (peers.Count >= 50 && !peers.ContainsKey(b.Id)) continue;
                     else
                     {
-                        var p = new Peer(b.Id, Net.CleanLabel(b.Name), got.RemoteEndPoint.Address, b.Port);
+                        var p = new Peer(b.Id, Net.CleanLabel(b.Name), got.RemoteEndPoint.Address, b.Port, b.Safe < 3);
                         changed = !peers.TryGetValue(b.Id, out var old) || old.Peer != p;
                         peers[b.Id] = (p, DateTime.UtcNow);
                     }

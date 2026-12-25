@@ -2,26 +2,38 @@ using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Drop.Shared;
 
 public record FileItem(string Name, long Size);
-public record Offer(int V, string From, List<FileItem> Files) { public long Total => Files.Sum(f => f.Size); }
+public record Offer(int V, string From, List<FileItem> Files)
+{
+    [JsonIgnore] public long Total => Files.Sum(f => f.Size);
+    /// <summary>Set when the two devices haven't met: the person has to compare it with the sender's screen. Never comes from the network.</summary>
+    [JsonIgnore] public string? Code { get; init; }
+    /// <summary>This name belongs to a known device, but this isn't that one.</summary>
+    [JsonIgnore] public bool Changed { get; init; }
+}
+/// <summary>What the sender has to compare before anything leaves, when the two haven't met.</summary>
+public record Check(string Name, string Code, bool Changed);
 public record Progress(long Done, long Total);
 
 /// <summary>
 /// Sends and receives files between two copies of Drop.
-/// Sender: one line of JSON with names and sizes. Receiver: "yes", "no", "busy" or "full".
-/// Then per file its bytes followed by a 32-byte SHA-256, and the receiver ends with "ok".
+/// First they agree on keys, see Secure.cs. Everything after that is encrypted.
+/// Sender: one line of JSON with names and sizes. Receiver: "yes", "no", "busy" or "full". Sender: "go", once its own
+/// person has compared the code. Then per file its bytes followed by a 32-byte SHA-256, and the receiver ends with "ok".
 /// </summary>
 public class Transfer : IDisposable
 {
     public const int DefaultPort = 8911;
-    const int MaxFiles = 1000, MaxHeader = 256 * 1024;
+    const int Version = 3, MaxFiles = 1000, MaxHeader = 256 * 1024;
 
     /// <summary>Asked for every incoming offer. Nothing is written to disk until it returns true.</summary>
     public required Func<Offer, CancellationToken, Task<bool>> Ask { get; init; }
     public required Inbox Inbox { get; init; }
+    public required Lazy<Identity> Me { get; init; }
     public TimeSpan AnswerTime { get; init; } = TimeSpan.FromSeconds(60);
     public event Action<Progress>? Receiving;
     public event Action<List<string>, string>? Received;
@@ -48,8 +60,14 @@ public class Transfer : IDisposable
         try
         {
             if (!Net.IsLan(((System.Net.IPEndPoint)client.Client.RemoteEndPoint!).Address)) return;
-            var s = client.GetStream(); Offer offer;
-            using (var t = Net.Limit(stop.Token, 10)) offer = Check(JsonSerializer.Deserialize<Offer>(await Net.ReadUntil(s, "\n", MaxHeader, t.Token)));
+            var wire = client.GetStream(); Offer offer; Secure? link;
+            using (var t = Net.Limit(stop.Token, 10))
+            {
+                if (await Greet(wire, t.Token)) link = await Secure.Receive(wire, Me.Value, t.Token); else return;
+            }
+            using var s = link;
+            using (var t = Net.Limit(stop.Token, 10)) offer = Read(JsonSerializer.Deserialize<Offer>(await Net.ReadUntil(s, "\n", MaxHeader, t.Token)));
+            if (s.New) offer = offer with { Code = s.Code, Changed = Me.Value.KnowsOther(offer.From, s.Them) };
             if (!(mine = one.Wait(0))) { await Say(s, "busy"); return; }
             if (!Inbox.HasRoomFor(offer.Total)) { await Say(s, "full"); return; }
             using (var t = Net.Limit(stop.Token, AnswerTime.TotalSeconds))
@@ -61,6 +79,8 @@ public class Transfer : IDisposable
                 if (!yes) { await Say(s, "no"); return; }
             }
             agreed = true; await Say(s, "yes");
+            using (var t = Net.Limit(stop.Token, 120)) if (await Net.ReadUntil(s, "\n", 64, t.Token) != "go") throw new InvalidDataException("The sender stopped it.");
+            if (s.New) Me.Value.Remember(s.Them, offer.From);
             long done = 0; var saved = new List<string>();
             foreach (var f in offer.Files)
                 saved.Add(await Inbox.Save(s, f.Name, f.Size, async hash =>
@@ -77,9 +97,17 @@ public class Transfer : IDisposable
         finally { if (mine) one.Release(); }
     }
 
-    static Offer Check(Offer? o)
+    // A Drop from before the encryption starts with its offer in plain text. It gets an answer, but its files are never taken.
+    static async Task<bool> Greet(Stream s, CancellationToken ct)
     {
-        if (o is not { V: 2, Files.Count: > 0 and <= MaxFiles }) throw new InvalidDataException("Not a Drop offer.");
+        var b = new byte[Secure.Hello.Length]; await s.ReadExactlyAsync(b, ct); var hello = Encoding.ASCII.GetString(b); if (hello == Secure.Hello) return true;
+        if (hello == "{\"V\":2") { await Net.ReadUntil(s, "\n", MaxHeader, ct); await Say(s, "update"); }
+        return false;
+    }
+
+    static Offer Read(Offer? o)
+    {
+        if (o is not { V: Version, Files.Count: > 0 and <= MaxFiles }) throw new InvalidDataException("Not a Drop offer.");
         long total = 0;
         foreach (var f in o.Files) { if (f is null || f.Size < 0 || f.Size > 1L << 42) throw new InvalidDataException("Not a Drop offer."); total += f.Size; }
         return o with { From = Net.CleanLabel(o.From), Files = o.Files.Select(f => f with { Name = Inbox.SafeName(f.Name) }).ToList() };
@@ -94,19 +122,34 @@ public class Transfer : IDisposable
     static Task Say(Stream s, string word) => s.WriteAsync(Encoding.ASCII.GetBytes(word + "\n")).AsTask();
 
     /// <summary>Sends files to another computer. Throws an exception with a readable message when it doesn't work.</summary>
-    public static async Task Send(Peer to, string from, IReadOnlyList<string> paths, Action<Progress>? progress, CancellationToken ct)
+    /// <param name="same">Asks the person whether the other screen shows the same code. Only called when the two haven't met.</param>
+    public static async Task Send(Peer to, string from, Identity me, IReadOnlyList<string> paths, Func<Check, CancellationToken, Task<bool>> same, Action<Progress>? progress, CancellationToken ct)
     {
+        if (to.Old) throw new InvalidOperationException($"{to.Name} has an older Drop without encryption. Update it there first.");
         var files = paths.Select(p => new FileInfo(p)).ToList();
         if (files.Count is 0 or > MaxFiles) throw new InvalidOperationException($"Choose 1 to {MaxFiles} files.");
-        var offer = new Offer(2, from, files.Select(f => new FileItem(f.Name, f.Length)).ToList());
+        var offer = new Offer(Version, from, files.Select(f => new FileItem(f.Name, f.Length)).ToList());
         using var c = new TcpClient(AddressFamily.InterNetwork) { NoDelay = true };
         try
         {
             using (var t = Net.Limit(ct, 6)) await c.ConnectAsync(to.Address, to.Port, t.Token);
-            var s = c.GetStream(); await s.WriteAsync(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(offer) + "\n"), ct);
-            string answer; using (var t = Net.Limit(ct, 90)) answer = await Net.ReadUntil(s, "\n", 64, t.Token);
+            Secure link; using (var t = Net.Limit(ct, 10)) link = await Secure.Send(c.GetStream(), me, t.Token);
+            using var s = link; await s.WriteAsync(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(offer) + "\n"), ct);
+            using var asking = Net.Limit(ct, 110); var check = s.New ? same(new(to.Name, s.Code, me.KnowsOther(to.Name, s.Them)), asking.Token) : Task.FromResult(true);
+            string answer;
+            using (var t = Net.Limit(ct, 90))
+                try
+                {
+                    var hears = Net.ReadUntil(s, "\n", 64, t.Token);
+                    if (await Task.WhenAny(hears, check) == check && !await check) { t.Cancel(); try { await hears; } catch (Exception e) when (e is OperationCanceledException or IOException or InvalidDataException) { } throw Different(); }
+                    answer = await hears;
+                }
+                catch { asking.Cancel(); try { await check; } catch (OperationCanceledException) { } throw; }
+            if (answer != "yes") { asking.Cancel(); try { await check; } catch (OperationCanceledException) { } }
             if (answer != "yes") throw new InvalidOperationException(answer switch { "no" => $"{to.Name} said no.", "busy" => $"{to.Name} is busy with another transfer.", "full" => $"{to.Name} doesn't have enough space.", _ => $"{to.Name} gave an answer Drop doesn't know." });
-            long done = 0;
+            if (!await check) throw Different();
+            if (s.New) me.Remember(s.Them, to.Name);
+            await Say(s, "go"); long done = 0;
             for (int i = 0; i < files.Count; i++)
             {
                 using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -116,9 +159,12 @@ public class Transfer : IDisposable
             }
             using (var t = Net.Limit(ct, 60)) if (await Net.ReadUntil(s, "\n", 64, t.Token) != "ok") throw new IOException();
         }
+        catch (InvalidDataException) { throw new InvalidOperationException($"The connection with {to.Name} isn't safe. Nothing more was sent."); }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new InvalidOperationException($"{to.Name} didn't answer."); }
         catch (Exception e) when (e is SocketException or IOException and not FileNotFoundException) { throw new InvalidOperationException($"Lost the connection with {to.Name}.", e); }
     }
+
+    static InvalidOperationException Different() => new("The codes were different, so nothing was sent.");
 
     public void Dispose() { if (stop.IsCancellationRequested) return; stop.Cancel(); listener?.Stop(); GC.SuppressFinalize(this); }
 }

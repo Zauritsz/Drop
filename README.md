@@ -10,7 +10,8 @@ Send files between your Windows PC and your phone, or between two PCs, over your
 
 - **Small:** one 0.4 MB program without extra packages. It waits next to the clock with about 5 MB of memory.
 - **Careful:** it asks before it saves anything from another computer, checks every file between computers with SHA-256 and never overwrites anything.
-- **Tested:** 17 tests, including damaged files, dangerous file names and a sender that disappears halfway.
+- **Encrypted between apps:** Windows to Windows and iPhone app to Windows. The first time two devices meet, both show the same six digits, and nothing is sent before you confirm them.
+- **Tested:** 24 tests, including damaged files, dangerous file names, a listener, and someone in between who pretends to be the other device.
 
 [How it works inside](ARCHITECTURE.md)
 
@@ -52,14 +53,16 @@ The tests stay on your own computer. To try two windows side by side, set `DROP_
 
 - Nothing from another computer is saved until you press Accept, and offers time out after a minute. Files from the phone page are saved without asking, because only someone with its link can send them.
 - Names from the other side are cut down to a plain file name, so they can't point at another folder. Existing files are never overwritten.
+- Between two Drop apps everything is encrypted: names, sizes and contents, with new keys for every transfer. The first time, you compare a code. After that the devices recognise each other by their own key, and a stranger who uses a known name shows a code and a warning. [How it works](ARCHITECTURE.md#encryption)
 - Every file between two computers has a SHA-256 checksum. Damaged or half files are thrown away.
 - Received files get Windows' "from the internet" mark, so Windows can warn before opening a program.
 - Only home and office addresses may connect. The phone link has a random 128-bit key and stops working when you close it. If you let it remember your phone, the same link works whenever Drop is open, for anyone who has it; untick the box and it is gone.
 
 ## Good to know
 
-- **Transfers are not encrypted.** Someone on the same network with the right tools could read them. Use Drop on a network you trust.
-- A computer's name isn't proof of who it is. Accept files you expect.
+- **The phone page behind the QR code is not encrypted.** Browsers don't offer encryption to a page without a certificate, and a device on your Wi-Fi can't get one easily. Use the page on a network you trust, or use the iPhone app.
+- The encryption uses only what Windows and iOS provide, but no security expert has checked how Drop puts it together.
+- Both sides need version 0.5 or newer. Drop never falls back to sending without encryption.
 - Drop doesn't show up in Apple's AirDrop menu. AirDrop is Apple's own closed system. Earlier versions tried to imitate it and that never worked, so that code is gone.
 - There is a real iPhone app in [`ios/`](ios/README.md), built with [xtool](https://github.com/xtool-org/xtool). It is new: tried on an iPhone 18 Pro, sending to a PC and receiving from it. The QR code works without it.
 - The phone page has sent a photo from an iPhone to the computer. Saving files from the page is tested with a desktop browser only.

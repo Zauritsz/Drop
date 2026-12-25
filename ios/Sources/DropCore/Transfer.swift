@@ -10,16 +10,25 @@ public final class Question: Identifiable, @unchecked Sendable {
     func wait(_ seconds: Double) -> Bool? { done.wait(timeout: .now() + seconds) == .success ? lock.withLock { yes } : nil }
 }
 
+/// The sender has to compare this code with the other screen before anything leaves, when the two haven't met.
+public final class Compare: Identifiable, @unchecked Sendable {
+    public let name: String, code: String, changed: Bool
+    private let lock = NSLock(); private var same: Bool?
+    init(_ n: String, _ c: String, _ x: Bool) { name = n; code = c; changed = x }
+    public func answer(_ y: Bool) { lock.withLock { if same == nil { same = y } } }
+    var said: Bool? { lock.withLock { same } }
+}
+
 public enum ReceiveEvent: Sendable { case asks(Question), withdrawn, progress(Progress), received([URL], from: String), failed(String) }
 
 /// Listens for files. See ARCHITECTURE.md for the steps.
 public final class Receiver: @unchecked Sendable {
     public static let defaultPort: UInt16 = 8911
     public private(set) var port: UInt16 = 0
-    private let inbox: Inbox, answerTime: Double, event: @Sendable (ReceiveEvent) -> Void
+    private let inbox: Inbox, me: Identity, answerTime: Double, event: @Sendable (ReceiveEvent) -> Void
     private var fd: Int32 = -1; private let busy = NSLock(); public let stopper = Stopper()
 
-    public init(inbox: Inbox, answerTime: Double = 60, event: @escaping @Sendable (ReceiveEvent) -> Void) { self.inbox = inbox; self.answerTime = answerTime; self.event = event }
+    public init(inbox: Inbox, me: Identity, answerTime: Double = 60, event: @escaping @Sendable (ReceiveEvent) -> Void) { self.inbox = inbox; self.me = me; self.answerTime = answerTime; self.event = event }
 
     public func start(address: String = "0.0.0.0", port wanted: UInt16 = Receiver.defaultPort) throws {
         for p in [wanted, 0] {   // port in use: take any free one
@@ -48,7 +57,12 @@ public final class Receiver: @unchecked Sendable {
         var agreed = false
         do {
             stopper.onStop { [weak c] in c?.shut() }
-            c.limit(10); let offer = try JSONDecoder().decode(Offer.self, from: c.readLine(max: Offer.maxHeader)).checked(); c.limit(30)
+            c.limit(10); let hello = try c.read(exactly: Connection.hello.count)
+            guard hello == Connection.hello else {   // a Drop from before the encryption gets an answer, but its files are never taken
+                if hello == Data("{\"V\":2".utf8) { _ = try c.readLine(max: Offer.maxHeader); try c.say("update") }; return
+            }
+            let met = try c.meetAsReceiver(me); var offer = try JSONDecoder().decode(Offer.self, from: c.readLine(max: Offer.maxHeader)).checked(); c.limit(30)
+            if met.new { offer.code = met.code; offer.changed = me.knowsOther(offer.from, met.them) }
             guard busy.try() else { return try c.say("busy") }
             defer { busy.unlock() }
             guard inbox.hasRoom(for: offer.total) else { return try c.say("full") }
@@ -56,6 +70,8 @@ public final class Receiver: @unchecked Sendable {
             while yes == nil && Date() < end { yes = q.wait(0.2); if yes == nil && (c.hungUp || stopper.isStopped) { event(.withdrawn); return } }
             guard yes == true else { event(.withdrawn); return try c.say("no") }
             agreed = true; try c.say("yes")
+            c.limit(120); guard try c.readLine(max: 64) == Data("go".utf8) else { throw DropError.said("The sender stopped it.") }; c.limit(30)
+            if met.new { me.remember(met.them, offer.from) }
             var done: Int64 = 0, saved: [URL] = []
             for f in offer.files { saved.append(try inbox.save(from: c, name: f.name, size: f.size, stopper: stopper) { done += $0; event(.progress(.init(done: done, total: offer.total))) }) }
             try? c.say("ok"); event(.received(saved, from: offer.from))
@@ -64,13 +80,20 @@ public final class Receiver: @unchecked Sendable {
 }
 
 /// Sends files to another computer. Blocks, so call it from its own thread. The error text can be shown as it is.
-public func sendFiles(_ files: [URL], to peer: Peer, from me: String, stopper: Stopper = .init(), progress: (Progress) -> Void = { _ in }) throws {
+/// `compare` shows the code and returns at once. It is only called when the two haven't met.
+public func sendFiles(_ files: [URL], to peer: Peer, from me: String, as identity: Identity, stopper: Stopper = .init(), compare: (Compare) -> Void, progress: (Progress) -> Void = { _ in }) throws {
+    guard !peer.old else { throw DropError.said("\(peer.name) has an older Drop without encryption. Update it there first.") }
     guard (1...Offer.maxFiles).contains(files.count) else { throw DropError.said("Choose 1 to \(Offer.maxFiles) files.") }
     do {
         // Apple can hand out "é" as two characters. Windows would show that name oddly and not find it when searching.
         let items = try files.map { u in FileItem(name: u.lastPathComponent.precomposedStringWithCanonicalMapping, size: (try FileManager.default.attributesOfItem(atPath: u.path)[.size] as? Int64) ?? 0) }
         let offer = Offer(from: me, files: items), c = try Connection.open(peer.address, peer.port, seconds: 6, stopper: stopper)
-        try c.write(JSONEncoder().encode(offer) + [10]); c.limit(90)
+        c.limit(10); let met = try c.meetAsSender(identity); try c.write(JSONEncoder().encode(offer) + [10]); c.limit(90)
+        var ask: Compare?; if met.new { ask = Compare(peer.name, met.code, identity.knowsOther(peer.name, met.them)); compare(ask!) }
+        // The other side may say no while the person is still comparing the codes.
+        let end = Date().addingTimeInterval(110)
+        while let a = ask, a.said == nil, !c.hasNews { if stopper.isStopped { throw DropError.cancelled }; if Date() > end { throw DropError.timedOut }; usleep(100_000) }
+        if ask?.said == false { throw DropError.said("The codes were different, so nothing was sent.") }
         switch String(decoding: try c.readLine(max: 64), as: UTF8.self) {
         case "yes": break
         case "no": throw DropError.said("\(peer.name) said no.")
@@ -78,7 +101,12 @@ public func sendFiles(_ files: [URL], to peer: Peer, from me: String, stopper: S
         case "full": throw DropError.said("\(peer.name) doesn't have enough space.")
         default: throw DropError.said("\(peer.name) gave an answer Drop doesn't know.")
         }
-        c.limit(30); var done: Int64 = 0
+        if let a = ask {
+            while a.said == nil { if stopper.isStopped { throw DropError.cancelled }; if c.hungUp { throw DropError.network }; if Date() > end { throw DropError.timedOut }; usleep(100_000) }
+            guard a.said == true else { throw DropError.said("The codes were different, so nothing was sent.") }
+            identity.remember(met.them, peer.name)
+        }
+        c.limit(30); try c.say("go"); var done: Int64 = 0
         for (url, item) in zip(files, items) {
             let f = try FileHandle(forReadingFrom: url); defer { try? f.close() }; var sha = SHA256(), left = item.size
             while left > 0 {
@@ -94,6 +122,7 @@ public func sendFiles(_ files: [URL], to peer: Peer, from me: String, stopper: S
         if stopper.isStopped { throw DropError.cancelled }
         switch error as? DropError {
         case .said?: throw error
+        case .unsafe?, .changed?: throw DropError.said("The connection with \(peer.name) isn't safe. Nothing more was sent.")
         case .timedOut?: throw DropError.said("\(peer.name) didn't answer.")
         case nil: throw DropError.said("Drop can't read one of the files.")
         default: throw DropError.said("Lost the connection with \(peer.name).")

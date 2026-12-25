@@ -2,6 +2,8 @@
 
 Sends and receives files with the Windows app, over your own Wi-Fi. Built with [xtool](https://github.com/xtool-org/xtool), so no Mac is needed.
 
+Transfers are encrypted. The first time, compare the code on both screens. The computer needs Drop 0.5 or newer.
+
 Both sides must have Drop open. iOS stops an app's network soon after it leaves the screen, so the phone can only receive while Drop is showing.
 
 ## Put it on your iPhone from Windows

@@ -16,6 +16,7 @@ final class Model: ObservableObject {
     @Published var flight: Flight?
     @Published var note: Note?
     @Published var question: Question?
+    @Published var compare: Compare?
     @Published var inbox: [URL] = []
     @Published var choosing = false
     @Published var cancel: Stopper?
@@ -23,6 +24,7 @@ final class Model: ObservableObject {
     private var target: Peer?, receiver: Receiver?, discovery: Discovery?, run = 0
 
     let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+    let me = Identity(file: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("devices.json"))
     let outbox = FileManager.default.temporaryDirectory.appendingPathComponent("outbox")
     var busy: Bool { ball == .waiting || ball == .moving }
 
@@ -31,7 +33,7 @@ final class Model: ObservableObject {
     func wake() {
         guard receiver == nil else { return }
         run += 1; let mine = run
-        let r = Receiver(inbox: Inbox(folder: folder)) { e in Task { @MainActor [weak self] in self?.heard(e) } }
+        let r = Receiver(inbox: Inbox(folder: folder), me: me) { e in Task { @MainActor [weak self] in self?.heard(e) } }
         var bind = "0.0.0.0", targets = Discovery.neighbours
         #if DEBUG
         if ProcessInfo.processInfo.environment["DROP_TEST"] != nil { bind = "127.0.0.2"; targets = { ["127.0.0.1"] } }   // simulator, see .github/workflows/iphone.yml
@@ -86,14 +88,14 @@ final class Model: ObservableObject {
     }
 
     private func send(to p: Peer) {
-        let s = Stopper(), all = files, me = name; cancel = s; ball = .waiting; progress = 0; note = Note(text: "Waiting for \(p.name)", hint: "They have to accept first.")
+        let s = Stopper(), all = files, called = name, id = me; cancel = s; ball = .waiting; progress = 0; note = Note(text: "Waiting for \(p.name)", hint: "They have to accept first.")
         UIApplication.shared.isIdleTimerDisabled = true
         Thread.detachNewThread {
             var last = Date.distantPast
-            let result = Result { try sendFiles(all, to: p, from: me, stopper: s) { g in if -last.timeIntervalSinceNow > 0.08 || g.done == g.total { last = Date(); Task { @MainActor [weak self] in self?.moved(g, "Sending to \(p.name)") } } } }
+            let result = Result { try sendFiles(all, to: p, from: called, as: id, stopper: s, compare: { c in Task { @MainActor [weak self] in if self?.cancel === s { self?.compare = c } } }) { g in if -last.timeIntervalSinceNow > 0.08 || g.done == g.total { last = Date(); Task { @MainActor [weak self] in self?.moved(g, "Sending to \(p.name)") } } } }
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                UIApplication.shared.isIdleTimerDisabled = false; self.cancel = nil
+                UIApplication.shared.isIdleTimerDisabled = false; self.cancel = nil; self.compare = nil
                 switch result {
                 case .success: self.files = []; self.finish("Sent \(count(all.count)) to \(p.name)", arriving: false); try? FileManager.default.removeItem(at: self.outbox)
                 case .failure(let e): self.ball = .ready(all.count); self.progress = 0; self.note = Note(text: e.localizedDescription, hint: "Your files are still ready. Tap a computer to try again.")
@@ -101,6 +103,8 @@ final class Model: ObservableObject {
             }
         }
     }
+
+    func same(_ y: Bool) { compare?.answer(y); compare = nil }
 
     // MARK: receiving
 

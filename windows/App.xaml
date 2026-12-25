@@ -3,28 +3,26 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              StartupUri="MainWindow.xaml">
     <Application.Resources>
-        <SolidColorBrush x:Key="Ink" Color="#F4F3FF"/>
-        <SolidColorBrush x:Key="Soft" Color="#B4B8D6"/>
-        <SolidColorBrush x:Key="Line" Color="#2B3155"/>
-        <SolidColorBrush x:Key="Panel" Color="#181D38"/>
-        <SolidColorBrush x:Key="Raised" Color="#232948"/>
-        <SolidColorBrush x:Key="RaisedHover" Color="#303761"/>
-        <SolidColorBrush x:Key="Indigo" Color="#5B50EE"/>
-        <SolidColorBrush x:Key="IndigoHover" Color="#6F66F5"/>
-        <SolidColorBrush x:Key="Light" Color="#C9C5FF"/>
+        <SolidColorBrush x:Key="Ink" Color="#F2F7E9"/>
+        <SolidColorBrush x:Key="Soft" Color="#A9C9BF"/>
+        <SolidColorBrush x:Key="Line" Color="#16403E"/>
+        <SolidColorBrush x:Key="Panel" Color="#143837"/>
+        <SolidColorBrush x:Key="Raised" Color="#1B4A47"/>
+        <SolidColorBrush x:Key="RaisedHover" Color="#245C58"/>
+        <SolidColorBrush x:Key="Warm" Color="#FF8A5C"/>
+        <SolidColorBrush x:Key="WarmHover" Color="#FF9E76"/>
+        <SolidColorBrush x:Key="Light" Color="#FFC3A0"/>
+        <SolidColorBrush x:Key="OnWarm" Color="#32110A"/>
+        <FontFamily x:Key="Display">./fonts/#Bricolage Grotesque 14pt, Segoe UI Variable Display, Segoe UI</FontFamily>
         <FontFamily x:Key="Icons">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
 
-        <!-- The drop: one light from the upper left, a soft bounce at the bottom. -->
-        <RadialGradientBrush x:Key="Water" GradientOrigin="0.34,0.24" Center="0.44,0.4" RadiusX="0.72" RadiusY="0.72">
-            <GradientStop Color="#A9A2FF" Offset="0"/><GradientStop Color="#6A5FF3" Offset="0.32"/><GradientStop Color="#463AD0" Offset="0.72"/><GradientStop Color="#2C2392" Offset="1"/>
-        </RadialGradientBrush>
-        <RadialGradientBrush x:Key="Bounce" GradientOrigin="0.62,1.02" Center="0.62,1.02" RadiusX="0.6" RadiusY="0.42">
-            <GradientStop Color="#99B9B3FF" Offset="0"/><GradientStop Color="#00B9B3FF" Offset="1"/>
-        </RadialGradientBrush>
-        <LinearGradientBrush x:Key="Shine" StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#B3FFFFFF"/><GradientStop Color="#00FFFFFF" Offset="1"/></LinearGradientBrush>
+        <!-- The drop: its outline in a 240 x 310 box, and the warm liquid inside. -->
+        <Geometry x:Key="DropShape">M120,6 C142,62 222,118 222,196 A102,102 0 0 1 18,196 C18,118 98,62 120,6 Z</Geometry>
+        <LinearGradientBrush x:Key="Liquid" MappingMode="Absolute" StartPoint="48,0" EndPoint="168,310"><GradientStop Color="#FFD9A0"/><GradientStop Color="#FF8A5C" Offset="0.45"/><GradientStop Color="#D83F6B" Offset="1"/></LinearGradientBrush>
+        <RadialGradientBrush x:Key="Glow" MappingMode="Absolute" GradientOrigin="158,260" Center="158,260" RadiusX="100" RadiusY="130"><GradientStop Color="#F2FFF0C2"/><GradientStop Color="#00FFB37A" Offset="1"/></RadialGradientBrush>
 
         <Style x:Key="Focus"><Setter Property="Control.Template"><Setter.Value><ControlTemplate><Rectangle Stroke="White" StrokeThickness="2" RadiusX="14" RadiusY="14" Margin="-4"/></ControlTemplate></Setter.Value></Setter></Style>
-        <Style x:Key="RoundFocus"><Setter Property="Control.Template"><Setter.Value><ControlTemplate><Ellipse Stroke="White" StrokeThickness="3" Margin="-6"/></ControlTemplate></Setter.Value></Setter></Style>
+        <Style x:Key="DropFocus"><Setter Property="Control.Template"><Setter.Value><ControlTemplate><Viewbox Margin="-10"><Path Data="{StaticResource DropShape}" Stroke="White" StrokeThickness="4"/></Viewbox></ControlTemplate></Setter.Value></Setter></Style>
 
         <Style TargetType="Button">
             <Setter Property="Foreground" Value="{StaticResource Ink}"/>
@@ -47,11 +45,11 @@
             </Setter.Value></Setter>
         </Style>
         <Style x:Key="Main" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Foreground" Value="{StaticResource OnWarm}"/>
             <Setter Property="Template"><Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="b" Background="{StaticResource Indigo}" CornerRadius="12" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
-                    <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{StaticResource IndigoHover}"/></Trigger></ControlTemplate.Triggers>
+                    <Border x:Name="b" Background="{StaticResource Warm}" CornerRadius="12" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+                    <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{StaticResource WarmHover}"/></Trigger></ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value></Setter>
         </Style>
@@ -59,25 +57,16 @@
             <Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="{StaticResource Light}"/><Setter Property="Padding" Value="12,6"/><Setter Property="FontWeight" Value="SemiBold"/>
         </Style>
 
-        <!-- A computer floating on the ripple -->
-        <Style x:Key="Orb" TargetType="Button">
-            <Setter Property="Foreground" Value="{StaticResource Ink}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/><Setter Property="AllowDrop" Value="True"/>
-            <Setter Property="Template"><Setter.Value>
-                <ControlTemplate TargetType="Button">
-                    <StackPanel Background="Transparent">
-                        <Grid Width="60" Height="60">
-                            <Ellipse x:Name="e" Fill="{StaticResource Raised}" Stroke="#4A5290" StrokeThickness="1.5"/>
-                            <TextBlock x:Name="i" Text="{TemplateBinding Tag}" FontFamily="{StaticResource Icons}" FontSize="23" Foreground="{StaticResource Light}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Grid>
-                        <TextBlock Text="{TemplateBinding Content}" FontSize="13" FontWeight="SemiBold" Margin="0,5,0,0" TextAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                    </StackPanel>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="e" Property="Fill" Value="{StaticResource Indigo}"/><Setter TargetName="i" Property="Foreground" Value="White"/></Trigger>
-                        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="e" Property="Stroke" Value="White"/><Setter TargetName="e" Property="StrokeThickness" Value="3"/></Trigger>
-                        <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.55"/></Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value></Setter>
+        <Style TargetType="ScrollBar">
+            <Setter Property="Width" Value="6"/><Setter Property="MinWidth" Value="6"/>
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar">
+                <Track x:Name="PART_Track" IsDirectionReversed="True"><Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb"><Border Background="{StaticResource Soft}" CornerRadius="3" Opacity="0.6"/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb></Track>
+            </ControlTemplate></Setter.Value></Setter>
+        </Style>
+
+        <!-- A computer in the list. Its content is made in MainWindow.Row. -->
+        <Style x:Key="Device" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Padding" Value="18,0,14,0"/><Setter Property="Height" Value="66"/><Setter Property="Margin" Value="4,4,4,6"/><Setter Property="AllowDrop" Value="True"/>
         </Style>
     </Application.Resources>
 </Application>

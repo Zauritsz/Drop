@@ -12,6 +12,7 @@ final class Model: ObservableObject {
     @Published var files: [URL] = []
     @Published var ball = Ball.idle
     @Published var progress = 0.0
+    @Published var flight: Flight?
     @Published var note: Note?
     @Published var question: Question?
     @Published var inbox: [URL] = []
@@ -93,7 +94,7 @@ final class Model: ObservableObject {
                 guard let self else { return }
                 UIApplication.shared.isIdleTimerDisabled = false; self.cancel = nil
                 switch result {
-                case .success: self.finish("Sent \(count(all.count)) to \(p.name)"); self.files = []; try? FileManager.default.removeItem(at: self.outbox)
+                case .success: self.files = []; self.finish("Sent \(count(all.count)) to \(p.name)", arriving: false); try? FileManager.default.removeItem(at: self.outbox)
                 case .failure(let e): self.ball = .ready(all.count); self.progress = 0; self.note = Note(text: e.localizedDescription, hint: "Your files are still ready. Tap a computer to try again.")
                 }
             }
@@ -112,7 +113,7 @@ final class Model: ObservableObject {
             #endif
         case .withdrawn: question = nil
         case .progress(let p): if -lastDraw.timeIntervalSinceNow > 0.08 || p.done == p.total { lastDraw = Date(); moved(p, "Receiving") }
-        case .received(let urls, let from): UIApplication.shared.isIdleTimerDisabled = false; refresh(); finish("\(count(urls.count)) from \(from)", hint: "Find it under Received files.")
+        case .received(let urls, let from): UIApplication.shared.isIdleTimerDisabled = false; refresh(); finish("\(count(urls.count)) from \(from)", hint: "Find it under Received files.", arriving: true)
         case .failed(let why): UIApplication.shared.isIdleTimerDisabled = false; ball = files.isEmpty ? .idle : .ready(files.count); progress = 0; note = Note(text: "It didn't arrive", hint: why)
         }
     }
@@ -124,9 +125,12 @@ final class Model: ObservableObject {
         guard busy else { return }
         ball = .moving; progress = p.total == 0 ? 1 : Double(p.done) / Double(p.total); note = Note(text: what, hint: "\(size(p.done)) of \(size(p.total))")
     }
-    private func finish(_ text: String, hint: String = "The copy was checked and is complete.") {
-        ball = .done; progress = 1; note = Note(text: text, hint: hint); UINotificationFeedbackGenerator().notificationOccurred(.success)
+    private func finish(_ text: String, hint: String = "The copy was checked and is complete.", arriving: Bool) {
+        ball = .done; progress = 1; flight = Flight(arriving: arriving, id: (flight?.id ?? 0) + 1); note = Note(text: text, hint: hint); UINotificationFeedbackGenerator().notificationOccurred(.success)
     }
+
+    /// The drop has landed or left: show what is ready again, and keep the message.
+    func settle() { if ball == .done { ball = files.isEmpty ? .idle : .ready(files.count); progress = 0 } }
 
     func refresh() {
         let k: Set<URLResourceKey> = [.contentModificationDateKey, .isRegularFileKey]; func date(_ u: URL) -> Date { (try? u.resourceValues(forKeys: k).contentModificationDate) ?? .distantPast }

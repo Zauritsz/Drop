@@ -16,6 +16,7 @@
   <ItemGroup>
     <Using Include="System.IO" />
     <Resource Include="assets\drop.ico" />
+    <Resource Include="..\fonts\BricolageGrotesque-Bold.ttf" Link="fonts\BricolageGrotesque-Bold.ttf" />
     <Compile Include="..\shared\src\**\*.cs" LinkBase="Shared" />
   </ItemGroup>
 

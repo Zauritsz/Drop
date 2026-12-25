@@ -7,9 +7,11 @@ Send files between your own devices over the local network. No account, no inter
 - **Windows to Windows:** open Drop on both computers, press the big button (or drag files and folders onto the window), pick the other computer. The other side sees who is sending what and accepts or declines.
 - **iPhone or Android, no app needed:** press "Use a phone" and scan the QR code. The page that opens can send photos and files to the computer and download the files you chose.
 
-![Choosing a computer, a finished transfer, and the QR code for a phone](docs/drop.png)
+![Choosing a computer, sending, and being asked about a file](docs/drop.png)
 
-Nearby computers float on the ring around the drop. You can also drag files straight onto one of them. The ring around the drop fills up while files move.
+Nearby computers are listed under the drop. You can also drag files straight onto one of them. The drop fills up while files move, and when they have arrived it falls out of one screen and lands in the other.
+
+That short fall also plays when Windows' own animations are switched off. Set the environment variable `DROP_STILL=1` to stop it. Phones follow their Reduce Motion setting.
 
 Received files land in `Downloads\Drop`. A folder is sent as one zip file.
 
@@ -52,3 +54,5 @@ How it works inside: [ARCHITECTURE.md](ARCHITECTURE.md)
 ## License
 
 [MIT](LICENSE): free to use, change and share.
+
+The lettering is Bricolage Grotesque, under the [SIL Open Font License](fonts/BricolageGrotesque-OFL.txt).
